@@ -1,0 +1,177 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Davzyn List</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: #101522;
+    color: white;
+    font-family: Arial, sans-serif;
+}
+
+header {
+    height: 65px;
+    background: #192235;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 20px;
+    border-bottom: 1px solid #30394b;
+}
+
+.logo {
+    color: #ffcc00;
+    font-size: 21px;
+    font-weight: bold;
+}
+
+.settings {
+    color: #ffcc00;
+    font-size: 25px;
+    cursor: pointer;
+}
+
+main {
+    max-width: 850px;
+    margin: 75px auto;
+    padding: 20px;
+    text-align: center;
+}
+
+h1 {
+    color: #ffcc00;
+    font-size: 42px;
+    margin-bottom: 12px;
+}
+
+.description {
+    color: #b9c0ce;
+    line-height: 1.6;
+    margin-bottom: 35px;
+}
+
+.buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+    max-width: 340px;
+    margin: auto;
+}
+
+button {
+    border: none;
+    padding: 15px;
+    border-radius: 6px;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+button:hover {
+    filter: brightness(1.15);
+}
+
+.yellow {
+    background: #ffcc00;
+    color: #171717;
+}
+
+.green {
+    background: #279b61;
+    color: white;
+}
+
+.blue {
+    background: #34465f;
+    color: white;
+}
+
+.profile {
+    margin-top: 35px;
+    color: #d5d9e1;
+}
+
+.profile span {
+    color: #ffcc00;
+    font-weight: bold;
+}
+
+footer {
+    margin-top: 55px;
+    color: #778397;
+    font-size: 13px;
+}
+
+@media (max-width: 500px) {
+    main {
+        margin-top: 45px;
+    }
+
+    h1 {
+        font-size: 34px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <div class="logo">DAVZYN LIST</div>
+    <div class="settings" onclick="alert('Configurações em breve!')">⚙</div>
+</header>
+
+<main>
+    <h1>Davzyn List</h1>
+
+    <p class="description">
+        Welcome to the Davzyn List!<br>
+        The official ranking of our Geometry Dash levels.
+    </p>
+
+    <div class="buttons">
+        <button class="yellow" onclick="alert('A Demon List estará disponível em breve!')">
+            Entrar na Lista
+        </button>
+
+        <button class="green" onclick="alert('Stats Viewer em breve!')">
+            Stats Viewer
+        </button>
+
+        <button class="blue" onclick="alert('Envio de records em breve!')">
+            Enviar Record
+        </button>
+    </div>
+
+    <div class="profile">
+        Logged in as <span>Davzyn</span>
+        <br><br>
+        <button class="blue" onclick="alert('Sistema de contas em breve!')">
+            Sair
+        </button>
+    </div>
+
+    <br>
+
+    <button class="blue" onclick="alert('Envio de níveis em breve!')">
+        + Enviar Um Nível
+    </button>
+
+    <footer>
+        Davzyn List © 2026
+    </footer>
+</main>
+
+</body>
+  </html>
+  
