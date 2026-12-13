@@ -179,8 +179,7 @@ document.getElementById('esqueciForm').addEventListener('submit',async e=>{
     {redirectTo:redirectUrl}
   );
   if(error){
-    msg.textContent='Erro ao solicitar recuperação.';
-    console.error(error);
+    msg.textContent='Erro: '+error.message;
   }else{
     msg.textContent='Confira seu e-mail para redefinir a senha.';
   }
