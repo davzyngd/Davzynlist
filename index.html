@@ -43,6 +43,9 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .video iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 @media(max-width:480px){main{padding:18px 10px}.panel{padding:16px}button{width:100%;margin:6px 0}}
 .cubo{width:1.05em;height:1.05em;vertical-align:-.12em;margin-right:10px}
+details{margin-top:10px}
+summary{cursor:pointer;color:#f5d000;font-weight:bold}
+details ul{margin:8px 0 0;padding-left:20px;color:#cbd5e1}
 </style>
 </head>
 <body>
@@ -852,6 +855,52 @@ async function moverLevel(id,novaPosicao){
   }
 }
 
+function rotuloJogador(p){
+  const nome=(p&&p.nickname)||"Jogador";
+  return (p&&p.state)?nome+" ("+p.state+")":nome;
+}
+
+function criarDetalhes(titulo,itens,vazio){
+  const det=document.createElement("details");
+  const sum=document.createElement("summary");
+  sum.textContent=titulo;
+  det.append(sum);
+  if(!itens.length){
+    const p=document.createElement("p");
+    p.className="small";
+    p.textContent=vazio;
+    det.append(p);
+  }else{
+    const ul=document.createElement("ul");
+    itens.forEach(t=>{
+      const li=document.createElement("li");
+      li.textContent=t;
+      ul.append(li);
+    });
+    det.append(ul);
+  }
+  return det;
+}
+
+// records aprovados com 100% e os perfis dos jogadores
+async function buscarVictors(){
+  const {data:records,error}=await db.from("player_records")
+    .select("user_id,level_id")
+    .eq("status","approved")
+    .eq("percentage",100);
+  if(error) throw error;
+  const ids=[...new Set(records.map(r=>r.user_id))];
+  let perfis=[];
+  if(ids.length){
+    const r=await db.from("player_profiles")
+      .select("user_id,nickname,state")
+      .in("user_id",ids);
+    if(r.error) throw r.error;
+    perfis=r.data;
+  }
+  return {records,nomes:new Map(perfis.map(p=>[p.user_id,p]))};
+}
+
 // RANKING PÚBLICO (ordenado pela posição definida no Admin Panel)
 async function carregarRanking(){
   show("ranking");
@@ -875,12 +924,29 @@ async function carregarRanking(){
       return;
     }
 
+    let victors=new Map(),nomesVictors=new Map();
+    try{
+      const v=await buscarVictors();
+      nomesVictors=v.nomes;
+      v.records.forEach(r=>{
+        const k=String(r.level_id).trim();
+        if(!victors.has(k)) victors.set(k,new Set());
+        victors.get(k).add(r.user_id);
+      });
+    }catch(e){
+      console.error(e);
+    }
+
     data.forEach((level,i)=>{
       const card=criarCard("#"+(i+1)+" — "+level.level_name,
         "ID: "+level.level_id+" | Criador: "+level.creator_name+" | Pontos: "+pontosDoLevel(i+1));
       const video=criarVideo(level.verification_video,level.level_name);
       if(video) card.append(video);
       card.append(criarLink(level.verification_video,"Assistir verificação"));
+      const vs=[...(victors.get(String(level.level_id).trim())||[])]
+        .map(id=>rotuloJogador(nomesVictors.get(id)))
+        .sort((a,b)=>a.localeCompare(b));
+      card.append(criarDetalhes("Victors ("+vs.length+")",vs,"Ninguém completou ainda."));
       area.append(card);
     });
   }catch(error){
@@ -913,16 +979,20 @@ async function carregarJogadores(){
   area.textContent="Carregando...";
   try{
     const {data:levels,error:e1}=await db.from("level_submissions")
-      .select("level_id")
+      .select("level_id,level_name")
       .eq("status","approved")
       .order("position",{ascending:true,nullsFirst:false})
       .order("created_at",{ascending:true});
     if(e1) throw e1;
 
     const pontos=new Map();
+    const infoLevel=new Map();
     levels.forEach((l,i)=>{
       const k=String(l.level_id).trim();
-      if(!pontos.has(k)) pontos.set(k,pontosDoLevel(i+1));
+      if(!pontos.has(k)){
+        pontos.set(k,pontosDoLevel(i+1));
+        infoLevel.set(k,{nome:l.level_name,pos:i+1,pts:pontosDoLevel(i+1)});
+      }
     });
 
     const {data:records,error:e2}=await db.from("player_records")
@@ -961,8 +1031,14 @@ async function carregarJogadores(){
       .forEach((j,i)=>{
         const nome=(j.perfil&&j.perfil.nickname)||"Jogador";
         const uf=(j.perfil&&j.perfil.state)?" ("+j.perfil.state+")":"";
-        area.append(criarCard("#"+(i+1)+" — "+nome+uf,
-          "Pontos: "+j.pontos+" | Levels completados: "+j.levels.size));
+        const card=criarCard("#"+(i+1)+" — "+nome+uf,
+          "Pontos: "+j.pontos+" | Levels completados: "+j.levels.size);
+        const itens=[...j.levels]
+          .map(k=>infoLevel.get(k))
+          .sort((a,b)=>a.pos-b.pos)
+          .map(l=>"#"+l.pos+" — "+l.nome+" (+"+l.pts+" pts)");
+        card.append(criarDetalhes("Ver levels completados ("+itens.length+")",itens,""));
+        area.append(card);
       });
   }catch(error){
     area.textContent="Erro ao carregar ranking de jogadores: "+error.message;
