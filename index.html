@@ -53,11 +53,20 @@ button.avatar img,.avatarGrande img{width:100%;height:100%;object-fit:cover;disp
 .zona{max-width:550px;margin:26px auto 4px;padding:8px 0;border-bottom:2px solid #f5d000;text-align:left}
 .zona.legacy{color:#aebbd0;border-color:#52647d}
 .level.legacy{opacity:.8;border-left-color:#52647d}
+.level.extended{border-left-color:#4da3ff}
+.zona.extended{color:#4da3ff;border-color:#4da3ff}
+.chip{display:inline-block;padding:2px 10px;margin:0 6px 8px 0;border-radius:999px;font-size:12px;font-weight:bold;background:#223552;border:1px solid #f5d000;color:#f5d000}
+.level.extended .chip{border-color:#4da3ff;color:#4da3ff}
+.chip.legacy{border-color:#52647d;color:#aebbd0}
+button.btnId{width:auto;padding:7px 13px;margin:8px 0 0;font-size:12px}
+.sino{position:absolute;right:12px;top:16px;width:auto;margin:0;padding:8px 10px;background:transparent;font-size:22px}
+.contador{position:absolute;top:0;right:0;min-width:18px;height:18px;border-radius:9px;background:#e53935;color:#fff;font-size:11px;font-weight:bold;line-height:18px;padding:0 4px}
+.notificacao.nova{background:#223552}
 </style>
 </head>
 <body>
 
-<header><h1><svg class="cubo" viewBox="0 0 32 32" aria-hidden="true"><rect x="1.5" y="1.5" width="29" height="29" rx="3" fill="#f5d000" stroke="#0b1220" stroke-width="3"/><rect x="7" y="9" width="6" height="7" fill="#0b1220"/><rect x="19" y="9" width="6" height="7" fill="#0b1220"/><rect x="8" y="21" width="16" height="3" fill="#0b1220"/></svg>DAVZYN LIST</h1></header>
+<header><h1><svg class="cubo" viewBox="0 0 32 32" aria-hidden="true"><rect x="1.5" y="1.5" width="29" height="29" rx="3" fill="#f5d000" stroke="#0b1220" stroke-width="3"/><rect x="7" y="9" width="6" height="7" fill="#0b1220"/><rect x="19" y="9" width="6" height="7" fill="#0b1220"/><rect x="8" y="21" width="16" height="3" fill="#0b1220"/></svg>DAVZYN LIST</h1><button type="button" id="sino" class="sino" data-action="notificacoes" aria-label="Notificações" title="Notificações" style="display:none">🔔<span id="sinoContador" class="contador" style="display:none">0</span></button></header>
 
 <main>
 <h2>Bem-vindo à DAVZYN LIST!</h2>
@@ -224,6 +233,12 @@ button.avatar img,.avatarGrande img{width:100%;height:100%;object-fit:cover;disp
 <button class="blue" data-screen="jogadores">Voltar</button>
 </section>
 
+<section id="notificacoes" class="panel">
+<h2>Notificações</h2>
+<div id="listaNotificacoes"></div>
+<button class="blue" data-screen="inicio">Voltar</button>
+</section>
+
 <section id="ranking" class="panel">
 <h2>Ranking DAVZYN LIST</h2>
 <input id="buscaLevels" type="search" placeholder="Pesquisar level, criador ou victor..." autocomplete="off">
@@ -245,6 +260,7 @@ const ADMIN_UID="d793a48a-b047-4390-9240-b0c43c301aff";
 let db=null;
 let usuarioAtual=null;
 let novoAvatar=null;
+let userSino=null;
 let emRecuperacao=location.hash.includes("type=recovery");
 
 // NAVEGAÇÃO: funciona mesmo se o Supabase estiver indisponível.
@@ -269,6 +285,7 @@ document.addEventListener("click",async e=>{
   if(botao.dataset.action==="ranking") await carregarRanking();
   if(botao.dataset.action==="jogadores") await carregarJogadores();
   if(botao.dataset.action==="sair") await sair();
+  if(botao.dataset.action==="notificacoes") await abrirNotificacoes();
 });
 
 function mensagem(id,texto){
@@ -392,7 +409,8 @@ async function verificarSessao(){
 }
 
 if(db){
-  db.auth.onAuthStateChange((event)=>{
+  db.auth.onAuthStateChange((event,session)=>{
+    setTimeout(()=>atualizarSino(session),0);
     if(event==="PASSWORD_RECOVERY"){
       emRecuperacao=true;
       show("recuperar");
@@ -603,7 +621,7 @@ async function carregarMeusRecords(){
     }
 
     const {data,error}=await db.from("player_records")
-      .select("id,level_name,level_id,percentage,proof_video,status,created_at")
+      .select("id,level_name,level_id,percentage,proof_video,status,created_at,rejection_reason")
       .eq("user_id",user.id)
       .order("created_at",{ascending:false});
     if(error) throw error;
@@ -621,7 +639,14 @@ async function carregarMeusRecords(){
       const status=document.createElement("p");
       status.className="status";
       status.textContent="Status: "+(nomes[record.status]||record.status);
-      card.append(status,criarLink(record.proof_video,"Assistir vídeo"));
+      card.append(status);
+      if(record.status==="rejected"&&record.rejection_reason){
+        const m=document.createElement("p");
+        m.className="small";
+        m.textContent="Motivo: "+record.rejection_reason;
+        card.append(m);
+      }
+      card.append(criarLink(record.proof_video,"Assistir vídeo"));
       area.append(card);
     });
   }catch(error){
@@ -680,16 +705,20 @@ document.getElementById("formEnvio").addEventListener("submit",async e=>{
   if(!exigirSupabase()) return;
   mensagem("mensagemEnvio","Enviando level...");
   try{
+    const {data:{session}}=await db.auth.getSession();
     const {error}=await db.from("level_submissions").insert({
       level_name:document.getElementById("nome").value.trim(),
       level_id:document.getElementById("levelid").value.trim(),
       creator_name:document.getElementById("criador").value.trim(),
       verification_video:document.getElementById("video").value.trim(),
+      submitted_by:session?session.user.id:null,
       status:"pending"
     });
     if(error) throw error;
 
-    mensagem("mensagemEnvio","Level enviado com sucesso! Aguarde a análise.");
+    mensagem("mensagemEnvio",session
+      ?"Level enviado com sucesso! Você será avisado pelo sino 🔔."
+      :"Level enviado com sucesso! Aguarde a análise. (Entre na sua conta ao enviar para receber notificações.)");
     e.target.reset();
   }catch(error){
     mensagem("mensagemEnvio",error.code==="23505"
@@ -721,8 +750,10 @@ async function carregarEnvios(){
       card.append(
         criarLink(level.verification_video,"Assistir verificação"),
         document.createElement("br"),
-        criarBotao("Aprovar","green",()=>alterarStatus(level.id,"approved")),
-        criarBotao("Recusar","blue",()=>alterarStatus(level.id,"rejected"))
+        criarCampo("Posição no ranking (opcional)","number","campoPosicao"),
+        criarCampo("Motivo da recusa (opcional)","text","campoMotivo"),
+        criarBotao("Aprovar","green",()=>alterarStatus(level,"approved","",card.querySelector(".campoPosicao").value)),
+        criarBotao("Recusar","blue",()=>alterarStatus(level,"rejected",card.querySelector(".campoMotivo").value,""))
       );
       area.append(card);
     });
@@ -732,12 +763,55 @@ async function carregarEnvios(){
   }
 }
 
-async function alterarStatus(id,status){
+function criarCampo(placeholder,tipo,classe){
+  const i=document.createElement("input");
+  i.type=tipo;
+  i.placeholder=placeholder;
+  i.className=classe;
+  if(tipo==="number") i.min="1";
+  if(tipo==="text") i.maxLength=300;
+  return i;
+}
+
+async function notificar(userId,mensagem){
+  if(!userId) return;
   try{
-    const {error}=await db.from("level_submissions")
-      .update({status})
-      .eq("id",id);
+    const {error}=await db.from("notifications").insert({user_id:userId,message:mensagem});
     if(error) throw error;
+  }catch(error){
+    console.error(error);
+    alert("A ação foi feita, mas não foi possível enviar a notificação: "+error.message);
+  }
+}
+
+async function alterarStatus(level,status,motivo,posicaoTexto){
+  try{
+    let posicao=null;
+    if(status==="approved"&&posicaoTexto&&posicaoTexto.trim()!==""){
+      posicao=Number(posicaoTexto);
+      if(!Number.isInteger(posicao)||posicao<1){
+        alert("Digite uma posição válida (1 ou mais) ou deixe em branco.");
+        return;
+      }
+    }
+    const m=(motivo||"").trim();
+    const {error}=await db.from("level_submissions")
+      .update({status,rejection_reason:status==="rejected"?(m||null):null})
+      .eq("id",level.id);
+    if(error) throw error;
+
+    let aviso;
+    if(status==="approved"){
+      if(posicao!==null){
+        const final=await reposicionar(level.id,posicao);
+        aviso="🏆 Seu level \""+level.level_name+"\" foi aceito e colocado no top "+final+"!";
+      }else{
+        aviso="✅ Seu level \""+level.level_name+"\" foi aceito!";
+      }
+    }else{
+      aviso="❌ Seu level \""+level.level_name+"\" foi recusado."+(m?" Motivo: "+m:"");
+    }
+    await notificar(level.submitted_by,aviso);
     await carregarEnvios();
     await carregarAprovadosAdmin();
   }catch(error){
@@ -773,8 +847,9 @@ async function carregarRecordsPendentes(){
       card.append(
         criarLink(record.proof_video,"Assistir comprovação"),
         document.createElement("br"),
-        criarBotao("Aprovar","green",()=>alterarStatusRecord(record.id,"approved")),
-        criarBotao("Recusar","blue",()=>alterarStatusRecord(record.id,"rejected"))
+        criarCampo("Motivo da recusa (opcional)","text","campoMotivo"),
+        criarBotao("Aprovar","green",()=>alterarStatusRecord(record,"approved","")),
+        criarBotao("Recusar","blue",()=>alterarStatusRecord(record,"rejected",card.querySelector(".campoMotivo").value))
       );
       area.append(card);
     });
@@ -784,12 +859,17 @@ async function carregarRecordsPendentes(){
   }
 }
 
-async function alterarStatusRecord(id,status){
+async function alterarStatusRecord(record,status,motivo){
   try{
+    const m=(motivo||"").trim();
     const {error}=await db.from("player_records")
-      .update({status})
-      .eq("id",id);
+      .update({status,rejection_reason:status==="rejected"?(m||null):null})
+      .eq("id",record.id);
     if(error) throw error;
+    const base="record de "+record.percentage+"% em \""+record.level_name+"\"";
+    await notificar(record.user_id,status==="approved"
+      ?"✅ Seu "+base+" foi aceito!"
+      :"❌ Seu "+base+" foi recusado."+(m?" Motivo: "+m:""));
     await carregarRecordsPendentes();
   }catch(error){
     alert("Erro ao atualizar record: "+error.message);
@@ -808,7 +888,7 @@ async function carregarAprovadosAdmin(){
   area.textContent="Carregando...";
   try{
     const {data,error}=await db.from("level_submissions")
-      .select("id,level_name,level_id,creator_name")
+      .select("id,level_name,level_id,creator_name,submitted_by")
       .eq("status","approved")
       .order("position",{ascending:true,nullsFirst:false})
       .order("created_at",{ascending:true});
@@ -830,7 +910,7 @@ async function carregarAprovadosAdmin(){
       campo.value=String(i+1);
       card.append(campo,
         criarBotao("Mover para esta posição","yellow",
-          ()=>moverLevel(level.id,Number(campo.value))),
+          ()=>moverLevel(level,Number(campo.value),i+1)),
         criarBotao("Remover da lista","blue",
           ()=>removerLevel(level.id,level.level_name)));
       area.append(card);
@@ -854,28 +934,35 @@ async function removerLevel(id,nome){
   }
 }
 
-async function moverLevel(id,novaPosicao){
+async function reposicionar(id,novaPosicao){
+  const {data,error}=await db.from("level_submissions")
+    .select("id")
+    .eq("status","approved")
+    .order("position",{ascending:true,nullsFirst:false})
+    .order("created_at",{ascending:true});
+  if(error) throw error;
+
+  const ids=data.map(l=>l.id).filter(x=>x!==id);
+  const pos=Math.min(novaPosicao,ids.length+1);
+  ids.splice(pos-1,0,id);
+
+  const resultados=await Promise.all(ids.map((x,i)=>
+    db.from("level_submissions").update({position:i+1}).eq("id",x)));
+  const falha=resultados.find(r=>r.error);
+  if(falha) throw falha.error;
+  return pos;
+}
+
+async function moverLevel(level,novaPosicao,posAntiga){
   if(!Number.isInteger(novaPosicao)||novaPosicao<1){
     alert("Digite uma posição válida (1 ou mais).");
     return;
   }
   try{
-    const {data,error}=await db.from("level_submissions")
-      .select("id")
-      .eq("status","approved")
-      .order("position",{ascending:true,nullsFirst:false})
-      .order("created_at",{ascending:true});
-    if(error) throw error;
-
-    const ids=data.map(l=>l.id).filter(x=>x!==id);
-    const pos=Math.min(novaPosicao,ids.length+1);
-    ids.splice(pos-1,0,id);
-
-    const resultados=await Promise.all(ids.map((x,i)=>
-      db.from("level_submissions").update({position:i+1}).eq("id",x)));
-    const falha=resultados.find(r=>r.error);
-    if(falha) throw falha.error;
-
+    const final=await reposicionar(level.id,novaPosicao);
+    if(final!==posAntiga){
+      await notificar(level.submitted_by,"📊 Seu level \""+level.level_name+"\" agora está no top "+final+".");
+    }
     await carregarAprovadosAdmin();
   }catch(error){
     alert("Erro ao mover level: "+error.message);
@@ -959,6 +1046,7 @@ async function carregarRanking(){
       console.error(e);
     }
 
+    const contagem={main:Math.min(75,data.length),extended:Math.max(0,Math.min(75,data.length-75)),legacy:Math.max(0,data.length-150)};
     let zonaAtual=null;
     data.forEach((level,i)=>{
       const pos=i+1;
@@ -967,15 +1055,29 @@ async function carregarRanking(){
         zonaAtual=zona;
         const cab=document.createElement("h3");
         cab.className="zona"+(zona==="legacy"?" legacy":"");
-        cab.textContent=rotuloZona(zona);
+        cab.textContent=rotuloZona(zona)+" · "+contagem[zona]+(contagem[zona]===1?" level":" levels");
         area.append(cab);
       }
       const card=criarCard("#"+pos+" — "+level.level_name,
-        "ID: "+level.level_id+" | Criador: "+level.creator_name+" | "+textoPontos(pos));
-      if(zona==="legacy") card.classList.add("legacy");
+        "ID: "+level.level_id+" | Criador: "+level.creator_name);
+      card.classList.add(zona);
+      const chips=document.createElement("div");
+      const extra=zona==="legacy"?"legacy":"";
+      chips.append(criarChip(nomeZona(zona),extra),criarChip(textoPontos(pos),extra));
+      card.insertBefore(chips,card.children[1]);
+      const copiar=criarBotao("Copiar ID","blue btnId",async()=>{
+        try{
+          await navigator.clipboard.writeText(String(level.level_id).trim());
+          copiar.textContent="ID copiado!";
+        }catch(e){
+          copiar.textContent="Não foi possível copiar";
+        }
+        setTimeout(()=>{copiar.textContent="Copiar ID";},1500);
+      });
       const video=criarVideo(level.verification_video,level.level_name);
       if(video) card.append(video);
-      card.append(criarLink(level.verification_video,"Assistir verificação"));
+      card.append(criarLink(level.verification_video,"Assistir verificação"),
+        document.createElement("br"),copiar);
       const vs=[...(victors.get(String(level.level_id).trim())||[])]
         .map(id=>rotuloJogador(nomesVictors.get(id)))
         .sort((a,b)=>a.localeCompare(b));
@@ -1085,7 +1187,7 @@ function abrirPerfilPublico(p){
   const titulo=document.createElement("h2");
   titulo.textContent=p.nome+(p.uf?" ("+p.uf+")":"");
   const info=document.createElement("p");
-  info.textContent="Pontos: "+p.pontos+" | Levels verificados: "+p.itens.length;
+  info.textContent="Pontos: "+fmt(p.pontos)+" | Levels verificados: "+p.itens.length;
   const hard=document.createElement("p");
   hard.className="status";
   hard.textContent="Hardest: "+p.hardest;
@@ -1127,6 +1229,88 @@ document.getElementById("removerFoto").addEventListener("click",()=>{
   mensagem("mensagemPerfil","Foto removida. Toque em Salvar perfil.");
 });
 
+// SINO DE NOTIFICAÇÕES
+function definirContador(n){
+  const c=document.getElementById("sinoContador");
+  c.textContent=n>99?"99+":String(n);
+  c.style.display=n>0?"inline-block":"none";
+}
+
+async function contarNaoLidas(){
+  if(!db||!userSino) return;
+  try{
+    const {count,error}=await db.from("notifications")
+      .select("id",{count:"exact",head:true})
+      .eq("user_id",userSino.id)
+      .eq("read",false);
+    if(error) throw error;
+    definirContador(count||0);
+  }catch(error){
+    console.error(error);
+  }
+}
+
+async function atualizarSino(session){
+  const sino=document.getElementById("sino");
+  const user=session&&session.user;
+  if(!user||isAdmin(user)){
+    userSino=null;
+    sino.style.display="none";
+    definirContador(0);
+    return;
+  }
+  userSino=user;
+  sino.style.display="block";
+  await contarNaoLidas();
+}
+
+async function abrirNotificacoes(){
+  show("notificacoes");
+  const area=document.getElementById("listaNotificacoes");
+  if(!db||!userSino){
+    area.textContent="Entre na sua conta para ver as notificações.";
+    return;
+  }
+  area.textContent="Carregando...";
+  try{
+    const {data,error}=await db.from("notifications")
+      .select("id,message,read,created_at")
+      .eq("user_id",userSino.id)
+      .order("created_at",{ascending:false})
+      .limit(50);
+    if(error) throw error;
+
+    area.replaceChildren();
+    if(!data.length){
+      area.textContent="Você não tem notificações.";
+      return;
+    }
+    data.forEach(n=>{
+      const card=document.createElement("div");
+      card.className="level notificacao"+(n.read?"":" nova");
+      const texto=document.createElement("p");
+      texto.textContent=n.message;
+      const data_=document.createElement("span");
+      data_.className="small";
+      data_.textContent=new Date(n.created_at).toLocaleString("pt-BR");
+      card.append(texto,data_);
+      area.append(card);
+    });
+
+    const novas=data.filter(n=>!n.read).map(n=>n.id);
+    if(novas.length){
+      const {error:e2}=await db.from("notifications").update({read:true}).in("id",novas);
+      if(e2) throw e2;
+      definirContador(0);
+    }
+  }catch(error){
+    area.textContent="Erro ao carregar notificações: "+error.message;
+    console.error(error);
+  }
+}
+
+setInterval(()=>{ if(userSino) contarNaoLidas(); },60000);
+
 // ESTADOS DO BRASIL
 const ESTADOS={AC:"Acre",AL:"Alagoas",AP:"Amapá",AM:"Amazonas",BA:"Bahia",CE:"Ceará",DF:"Distrito Federal",ES:"Espírito Santo",GO:"Goiás",MA:"Maranhão",MT:"Mato Grosso",MS:"Mato Grosso do Sul",MG:"Minas Gerais",PA:"Pará",PB:"Paraíba",PR:"Paraná",PE:"Pernambuco",PI:"Piauí",RJ:"Rio de Janeiro",RN:"Rio Grande do Norte",RS:"Rio Grande do Sul",RO:"Rondônia",RR:"Roraima",SC:"Santa Catarina",SP:"São Paulo",SE:"Sergipe",TO:"Tocantins"};
 (function(){
@@ -1157,7 +1341,16 @@ function rotuloZona(zona){
   return zona==="main"?"Main List (#1–75)":zona==="extended"?"Extended List (#76–150)":"Legacy List (#151+) — sem pontos";
 }
 function textoPontos(pos){
-  return pos>150?"Sem pontos (Legacy)":"Pontos: "+pontosDoLevel(pos);
+  return pos>150?"Sem pontos":fmt(pontosDoLevel(pos))+" pts";
+}
+function fmt(n){
+  return Number(n).toLocaleString("pt-BR",{maximumFractionDigits:2});
+}
+function criarChip(texto,extra){
+  const c=document.createElement("span");
+  c.className="chip"+(extra?" "+extra:"");
+  c.textContent=texto;
+  return c;
 }
 
 // RANKING DE JOGADORES
@@ -1226,12 +1419,12 @@ async function carregarJogadores(){
         const nome=(j.perfil&&j.perfil.nickname)||"Jogador";
         const uf=(j.perfil&&j.perfil.state)?" ("+j.perfil.state+")":"";
         const lista=[...j.levels].map(k=>infoLevel.get(k)).sort((a,b)=>a.pos-b.pos);
-        const itens=lista.map(l=>"#"+l.pos+" — "+l.nome+(l.pos>150?" (Legacy, sem pontos)":" (+"+l.pts+" pts)"));
+        const itens=lista.map(l=>"#"+l.pos+" — "+l.nome+(l.pos>150?" (Legacy, sem pontos)":" (+"+fmt(l.pts)+" pts)"));
         const hardest=lista.length?"#"+lista[0].pos+" — "+lista[0].nome:"—";
         const perfil={nome,uf:(j.perfil&&j.perfil.state)||"",
           avatar:j.perfil&&j.perfil.avatar,pontos:j.pontos,hardest,itens};
-        const card=criarCard("#"+(i+1)+" — "+nome+uf,
-          "Pontos: "+j.pontos+" | Levels verificados: "+lista.length+" | Hardest: "+hardest);
+        const card=criarCard((["🥇","🥈","🥉"][i]||"#"+(i+1))+" — "+nome+uf,
+          "Pontos: "+fmt(j.pontos)+" | Levels verificados: "+lista.length+" | Hardest: "+hardest);
         card.classList.add("jogador");
         card.dataset.busca=normalizar(nome+" "+uf+" "+lista.map(l=>l.nome).join(" "));
         card.append(criarAvatar(perfil),
