@@ -66,6 +66,13 @@ button.btnId{width:auto;padding:7px 13px;margin:8px 0 0;font-size:12px}
 .fotoMini{width:46px;height:46px;border-radius:50%;border:2px solid #f5d000;background:#334966;color:#f5d000;font-size:20px;font-weight:bold;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none}
 .fotoMini img{width:100%;height:100%;object-fit:cover;display:block}
 #cartaoNovas{margin:0 0 0 auto}
+.abas{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:12px 0}
+button.aba{width:auto;margin:0;padding:9px 14px;border-radius:999px;background:#334966;color:#fff;font-size:13px}
+button.aba.ativa{background:#f5d000;color:#111}
+.resultados{max-height:240px;overflow-y:auto;border:1px solid #52647d;border-radius:8px;margin:8px 0;text-align:left;font-size:14px}
+.resultados>p{padding:10px 12px;margin:0}
+button.opcaoLevel{display:block;width:100%;margin:0;border-radius:0;background:transparent;color:#fff;text-align:left;font-weight:normal;padding:10px 12px;border-bottom:1px solid #334966}
+button.opcaoLevel.escolhida{background:#223552;color:#f5d000;font-weight:bold}
 </style>
 </head>
 <body>
@@ -138,10 +145,13 @@ button.btnId{width:auto;padding:7px 13px;margin:8px 0 0;font-size:12px}
 <h2>Enviar Record</h2>
 <p>Envie seu record com vídeo de comprovação.</p>
 <form id="recordForm">
-<label>Nome do Level</label>
-<input id="recordNome" maxlength="100" required>
-<label>ID do Level</label>
-<input id="recordId" maxlength="30" required>
+<label>Pesquisar level da lista</label>
+<div id="abasRecord" class="abas"></div>
+<input id="pesquisaRecord" type="search" placeholder="Digite o nome, criador ou ID do level..." autocomplete="off">
+<div id="resultadosRecord" class="resultados"></div>
+<label>Level escolhido</label>
+<input id="recordNome" maxlength="100" readonly placeholder="Escolha um level acima">
+<input id="recordId" maxlength="30" readonly placeholder="ID do level">
 <label>Porcentagem alcançada</label>
 <input id="recordPorcentagem" type="number" min="1" max="100" value="100" required>
 <label>Link do vídeo</label>
@@ -200,6 +210,8 @@ button.btnId{width:auto;padding:7px 13px;margin:8px 0 0;font-size:12px}
 <input id="nome" maxlength="100" required>
 <label>ID do Level</label>
 <input id="levelid" maxlength="30" required>
+<label>Tipo do level</label>
+<select id="tipoLevel" required></select>
 <label>Nome do Criador</label>
 <input id="criador" maxlength="100" required>
 <label>Link do vídeo de verificação</label>
@@ -220,13 +232,15 @@ button.btnId{width:auto;padding:7px 13px;margin:8px 0 0;font-size:12px}
 <hr>
 <h3>Levels aprovados (posição no ranking)</h3>
 <p class="small">Digite a nova posição (1 = mais difícil) e toque em Mover.</p>
+<div id="abasAdmin" class="abas"></div>
 <div id="levelsAdmin"></div>
 <button class="blue" data-action="sair">Sair</button>
 </section>
 
 <section id="jogadores" class="panel">
 <h2>Ranking de Jogadores</h2>
-<p class="small">Completar (100%) um level da Main List (#1–75) ou da Extended List (#76–150) dá pontos conforme a posição. Levels Legacy (#151+) não dão pontos.</p>
+<p class="small">Completar (100%) um level da Main List (#1–75) ou da Extended List (#76–150) dá pontos conforme a posição. Levels Legacy (#151+) não dão pontos. Cada tipo tem a sua própria lista; "Geral" soma todos.</p>
+<div id="abasJogadores" class="abas"></div>
 <input id="buscaJogadores" type="search" placeholder="Pesquisar jogador ou level..." autocomplete="off">
 <p id="avisoBuscaJogadores" class="small" style="display:none">Nenhum resultado encontrado.</p>
 <div id="listaJogadores"></div>
@@ -257,6 +271,7 @@ button.btnId{width:auto;padding:7px 13px;margin:8px 0 0;font-size:12px}
 
 <section id="ranking" class="panel">
 <h2>Ranking DAVZYN LIST</h2>
+<div id="abasRanking" class="abas"></div>
 <input id="buscaLevels" type="search" placeholder="Pesquisar level, criador ou victor..." autocomplete="off">
 <p id="avisoBuscaLevels" class="small" style="display:none">Nenhum resultado encontrado.</p>
 <div id="levelsAprovados"></div>
@@ -558,6 +573,7 @@ async function abrirPerfil(){
     mensagem("mensagemPerfil","");
 
     show("player");
+    iniciarSeletorRecord();
     await carregarMeusRecords();
   }catch(error){
     console.error(error);
@@ -609,6 +625,10 @@ document.getElementById("recordForm").addEventListener("submit",async e=>{
       throw new Error("A porcentagem deve estar entre 1 e 100.");
     }
 
+    if(!document.getElementById("recordId").value.trim()){
+      throw new Error("Escolha um level da lista na pesquisa acima.");
+    }
+
     const {error}=await db.from("player_records").insert({
       user_id:user.id,
       level_name:document.getElementById("recordNome").value.trim(),
@@ -622,6 +642,8 @@ document.getElementById("recordForm").addEventListener("submit",async e=>{
     mensagem("mensagemRecord","Record enviado! Aguarde a análise.");
     e.target.reset();
     document.getElementById("recordPorcentagem").value=100;
+    levelEscolhido=null;
+    renderizarSeletorRecord();
     await carregarMeusRecords();
   }catch(error){
     mensagem("mensagemRecord","Erro: "+error.message);
@@ -732,6 +754,7 @@ document.getElementById("formEnvio").addEventListener("submit",async e=>{
       creator_name:document.getElementById("criador").value.trim(),
       verification_video:document.getElementById("video").value.trim(),
       submitted_by:session?session.user.id:null,
+      category:tipoValido(document.getElementById("tipoLevel").value),
       status:"pending"
     });
     if(error) throw error;
@@ -766,13 +789,17 @@ async function carregarEnvios(){
 
     data.forEach(level=>{
       const card=criarCard(level.level_name,
-        "ID: "+level.level_id+" | Criador: "+level.creator_name);
+        "ID: "+level.level_id+" | Criador: "+level.creator_name+" | Tipo enviado: "+nomeTipo(level.category));
+      const tipoSel=document.createElement("select");
+      ORDEM_TIPOS.forEach(t=>tipoSel.append(new Option(TIPOS[t],t)));
+      tipoSel.value=tipoValido(level.category);
       card.append(
         criarLink(level.verification_video,"Assistir verificação"),
         document.createElement("br"),
-        criarCampo("Posição no ranking (opcional)","number","campoPosicao"),
+        tipoSel,
+        criarCampo("Posição na lista do tipo (opcional)","number","campoPosicao"),
         criarCampo("Motivo da recusa (opcional)","text","campoMotivo"),
-        criarBotao("Aprovar","green",()=>alterarStatus(level,"approved","",card.querySelector(".campoPosicao").value)),
+        criarBotao("Aprovar","green",()=>alterarStatus(level,"approved","",card.querySelector(".campoPosicao").value,tipoSel.value)),
         criarBotao("Recusar","blue",()=>alterarStatus(level,"rejected",card.querySelector(".campoMotivo").value,""))
       );
       area.append(card);
@@ -804,7 +831,7 @@ async function notificar(userId,mensagem){
   }
 }
 
-async function alterarStatus(level,status,motivo,posicaoTexto){
+async function alterarStatus(level,status,motivo,posicaoTexto,categoria){
   try{
     let posicao=null;
     if(status==="approved"&&posicaoTexto&&posicaoTexto.trim()!==""){
@@ -815,16 +842,19 @@ async function alterarStatus(level,status,motivo,posicaoTexto){
       }
     }
     const m=(motivo||"").trim();
+    const cat=tipoValido(categoria||level.category);
+    const dadosNivel={status,rejection_reason:status==="rejected"?(m||null):null};
+    if(status==="approved") dadosNivel.category=cat;
     const {error}=await db.from("level_submissions")
-      .update({status,rejection_reason:status==="rejected"?(m||null):null})
+      .update(dadosNivel)
       .eq("id",level.id);
     if(error) throw error;
 
     let aviso;
     if(status==="approved"){
       if(posicao!==null){
-        const final=await reposicionar(level.id,posicao);
-        aviso="🏆 Seu level \""+level.level_name+"\" foi aceito e colocado no top "+final+"!";
+        const final=await reposicionar(level.id,posicao,cat);
+        aviso="🏆 Seu level \""+level.level_name+"\" foi aceito e colocado no top "+final+" da lista "+nomeTipo(cat)+"!";
       }else{
         aviso="✅ Seu level \""+level.level_name+"\" foi aceito!";
       }
@@ -832,6 +862,7 @@ async function alterarStatus(level,status,motivo,posicaoTexto){
       aviso="❌ Seu level \""+level.level_name+"\" foi recusado."+(m?" Motivo: "+m:"");
     }
     await notificar(level.submitted_by,aviso);
+    if(status==="approved") tipoAdmin=cat;
     await carregarEnvios();
     await carregarAprovadosAdmin();
   }catch(error){
@@ -904,12 +935,15 @@ async function carregarAdmin(){
 
 // ADMIN: POSIÇÃO DOS LEVELS APROVADOS
 async function carregarAprovadosAdmin(){
+  criarAbas(document.getElementById("abasAdmin"),ORDEM_TIPOS.map(t=>[t,TIPOS[t]]),tipoAdmin,
+    t=>{tipoAdmin=t;carregarAprovadosAdmin();});
   const area=document.getElementById("levelsAdmin");
   area.textContent="Carregando...";
   try{
     const {data,error}=await db.from("level_submissions")
-      .select("id,level_name,level_id,creator_name,submitted_by")
+      .select("id,level_name,level_id,creator_name,submitted_by,category")
       .eq("status","approved")
+      .eq("category",tipoAdmin)
       .order("position",{ascending:true,nullsFirst:false})
       .order("created_at",{ascending:true});
     if(error) throw error;
@@ -954,10 +988,11 @@ async function removerLevel(id,nome){
   }
 }
 
-async function reposicionar(id,novaPosicao){
+async function reposicionar(id,novaPosicao,categoria){
   const {data,error}=await db.from("level_submissions")
     .select("id")
     .eq("status","approved")
+    .eq("category",tipoValido(categoria))
     .order("position",{ascending:true,nullsFirst:false})
     .order("created_at",{ascending:true});
   if(error) throw error;
@@ -979,7 +1014,7 @@ async function moverLevel(level,novaPosicao,posAntiga){
     return;
   }
   try{
-    const final=await reposicionar(level.id,novaPosicao);
+    const final=await reposicionar(level.id,novaPosicao,level.category);
     if(final!==posAntiga){
       await notificar(level.submitted_by,"📊 Seu level \""+level.level_name+"\" agora está no top "+final+".");
     }
@@ -1029,8 +1064,11 @@ async function buscarVictors(){
 }
 
 // RANKING PÚBLICO (ordenado pela posição definida no Admin Panel)
-async function carregarRanking(){
+async function carregarRanking(tipo){
+  if(tipo) tipoRanking=tipo;
   show("ranking");
+  criarAbas(document.getElementById("abasRanking"),ORDEM_TIPOS.map(t=>[t,TIPOS[t]]),tipoRanking,
+    t=>carregarRanking(t));
   document.getElementById("buscaLevels").value="";
   document.getElementById("avisoBuscaLevels").style.display="none";
   const area=document.getElementById("levelsAprovados");
@@ -1043,13 +1081,14 @@ async function carregarRanking(){
     const {data,error}=await db.from("level_submissions")
       .select("level_name,level_id,creator_name,verification_video,created_at")
       .eq("status","approved")
+      .eq("category",tipoRanking)
       .order("position",{ascending:true,nullsFirst:false})
       .order("created_at",{ascending:true});
     if(error) throw error;
 
     area.replaceChildren();
     if(!data.length){
-      area.textContent="Nenhum level aprovado ainda.";
+      area.textContent="Nenhum level "+nomeTipo(tipoRanking)+" aprovado ainda.";
       return;
     }
 
@@ -1407,16 +1446,11 @@ async function abrirResumoPerfil(){
   lev.textContent="";
   const pNotif=renderizarNotificacoes(notif);
   try{
-    const niveis=await buscarTudo(()=>db.from("level_submissions")
-      .select("level_id,level_name")
-      .eq("status","approved")
-      .order("position",{ascending:true,nullsFirst:false})
-      .order("created_at",{ascending:true})
-      .order("id",{ascending:true}));
+    const niveis=await levelsComPosicao("level_id,level_name");
     const info=new Map();
-    niveis.forEach((l,i)=>{
+    niveis.forEach(l=>{
       const k=String(l.level_id).trim();
-      if(!info.has(k)) info.set(k,{nome:l.level_name,pos:i+1});
+      if(!info.has(k)) info.set(k,{nome:l.level_name,pos:l.pos,cat:l.cat});
     });
     const records=await buscarTudo(()=>db.from("player_records")
       .select("level_id")
@@ -1429,7 +1463,7 @@ async function abrirResumoPerfil(){
       const k=String(r.level_id).trim();
       if(info.has(k)&&!feitos.has(k)) feitos.set(k,info.get(k));
     });
-    const lista=[...feitos.values()].sort((a,b)=>a.pos-b.pos);
+    const lista=[...feitos.values()].sort((a,b)=>pontosDoLevel(b.pos)-pontosDoLevel(a.pos)||a.pos-b.pos);
     const pontos=Math.round(lista.reduce((t,l)=>t+pontosDoLevel(l.pos),0)*100)/100;
 
     const foto=document.createElement("div");
@@ -1441,17 +1475,17 @@ async function abrirResumoPerfil(){
     resumo.textContent="Pontos: "+fmt(pontos)+" | Levels completados: "+lista.length;
     const melhor=document.createElement("p");
     melhor.className="status";
-    melhor.textContent="Hardest: "+(lista.length?"#"+lista[0].pos+" — "+lista[0].nome:"—");
+    melhor.textContent="Hardest: "+(lista.length?"#"+lista[0].pos+" — "+lista[0].nome+" ["+nomeTipo(lista[0].cat)+"]":"—");
     cab.replaceChildren(foto,titulo,resumo,melhor);
 
     hard.replaceChildren();
     if(!lista.length){
       hard.textContent="Você ainda não completou nenhum level da lista.";
     }else{
-      lista.slice(0,3).forEach((l,i)=>hard.append(criarCard("#"+l.pos+" — "+l.nome,
+      lista.slice(0,3).forEach((l,i)=>hard.append(criarCard("#"+l.pos+" — "+l.nome+" ["+nomeTipo(l.cat)+"]",
         (i===0?"Hardest · ":"")+textoPontos(l.pos))));
     }
-    const itens=lista.map(l=>"#"+l.pos+" — "+l.nome+(l.pos>150?" (Legacy, sem pontos)":" (+"+fmt(pontosDoLevel(l.pos))+" pts)"));
+    const itens=lista.map(l=>"#"+l.pos+" — "+l.nome+" ["+nomeTipo(l.cat)+"]"+(l.pos>150?" (Legacy, sem pontos)":" (+"+fmt(pontosDoLevel(l.pos))+" pts)"));
     const det=criarDetalhes("Levels completados ("+itens.length+")",itens,"Nenhum level completado ainda.");
     det.open=true;
     lev.replaceChildren(det);
@@ -1471,6 +1505,121 @@ const ESTADOS={AC:"Acre",AL:"Alagoas",AP:"Amapá",AM:"Amazonas",BA:"Bahia",CE:"C
   sel.append(new Option("Não informar",""));
   Object.entries(ESTADOS).forEach(([uf,nome])=>sel.append(new Option(nome+" ("+uf+")",uf)));
 })();
+
+// TIPOS DE LEVEL: cada tipo tem a sua própria lista
+const TIPOS={classic:"Classic",spam:"Spam",platformer:"Plataforma",challenge:"Challenge"};
+const ORDEM_TIPOS=["classic","spam","platformer","challenge"];
+let tipoRanking="classic";
+let tipoJogadores="geral";
+let tipoAdmin="classic";
+let tipoRecord="todos";
+let levelsRecord=[];
+let levelEscolhido=null;
+
+function tipoValido(c){
+  return TIPOS[c]?c:"classic";
+}
+function nomeTipo(c){
+  return TIPOS[tipoValido(c)];
+}
+
+(function(){
+  const sel=document.getElementById("tipoLevel");
+  ORDEM_TIPOS.forEach(t=>sel.append(new Option(TIPOS[t],t)));
+})();
+
+function criarAbas(box,opcoes,atual,aoEscolher){
+  box.replaceChildren();
+  opcoes.forEach(([valor,rotulo])=>{
+    const b=document.createElement("button");
+    b.type="button";
+    b.className="aba"+(valor===atual?" ativa":"");
+    b.textContent=rotulo;
+    b.addEventListener("click",()=>aoEscolher(valor));
+    box.append(b);
+  });
+}
+
+// levels aprovados, com a posição dentro da lista do próprio tipo
+async function levelsComPosicao(colunas){
+  const niveis=await buscarTudo(()=>db.from("level_submissions")
+    .select(colunas+",category")
+    .eq("status","approved")
+    .order("position",{ascending:true,nullsFirst:false})
+    .order("created_at",{ascending:true})
+    .order("id",{ascending:true}));
+  const cont={};
+  niveis.forEach(l=>{
+    l.cat=tipoValido(l.category);
+    cont[l.cat]=(cont[l.cat]||0)+1;
+    l.pos=cont[l.cat];
+  });
+  return niveis;
+}
+
+// SELETOR DE LEVEL AO ENVIAR RECORD
+async function iniciarSeletorRecord(){
+  levelEscolhido=null;
+  document.getElementById("recordNome").value="";
+  document.getElementById("recordId").value="";
+  document.getElementById("pesquisaRecord").value="";
+  const box=document.getElementById("resultadosRecord");
+  box.textContent="Carregando levels...";
+  try{
+    levelsRecord=await levelsComPosicao("level_name,level_id,creator_name");
+    renderizarSeletorRecord();
+  }catch(error){
+    box.textContent="Erro ao carregar levels: "+error.message;
+    console.error(error);
+  }
+}
+
+function renderizarSeletorRecord(){
+  criarAbas(document.getElementById("abasRecord"),
+    [["todos","Todos"],...ORDEM_TIPOS.map(t=>[t,TIPOS[t]])],tipoRecord,
+    t=>{tipoRecord=t;renderizarSeletorRecord();});
+  const termo=normalizar(document.getElementById("pesquisaRecord").value);
+  const box=document.getElementById("resultadosRecord");
+  box.replaceChildren();
+  if(!levelsRecord.length){
+    box.textContent="Ainda não há levels aprovados na lista.";
+    return;
+  }
+  const achados=levelsRecord.filter(l=>
+    (tipoRecord==="todos"||l.cat===tipoRecord)&&
+    (!termo||normalizar(l.level_name+" "+l.creator_name+" "+l.level_id).includes(termo)));
+  if(!achados.length){
+    box.textContent="Nenhum level encontrado.";
+    return;
+  }
+  achados.slice(0,200).forEach(l=>{
+    const id=String(l.level_id).trim();
+    const b=document.createElement("button");
+    b.type="button";
+    b.className="opcaoLevel"+(levelEscolhido===id?" escolhida":"");
+    b.textContent="#"+l.pos+" — "+l.level_name+" · "+nomeTipo(l.cat)+" · ID "+id;
+    b.addEventListener("click",()=>escolherLevelRecord(l));
+    box.append(b);
+  });
+  if(achados.length>200){
+    const nota=document.createElement("p");
+    nota.className="small";
+    nota.textContent="Mostrando 200 de "+achados.length+". Digite mais letras para filtrar.";
+    box.append(nota);
+  }
+}
+
+function escolherLevelRecord(l){
+  levelEscolhido=String(l.level_id).trim();
+  document.getElementById("recordNome").value=l.level_name;
+  document.getElementById("recordId").value=levelEscolhido;
+  const box=document.getElementById("resultadosRecord");
+  const topo=box.scrollTop;
+  renderizarSeletorRecord();
+  box.scrollTop=topo;
+}
+
+document.getElementById("pesquisaRecord").addEventListener("input",renderizarSeletorRecord);
 
 // PONTOS (baseado na fórmula da Pointercrate): 1º = 250, 150º = 10, acima de 150 = 0
 function pontosDoLevel(d){
@@ -1509,6 +1658,9 @@ function criarChip(texto,extra){
 // RANKING DE JOGADORES
 async function carregarJogadores(){
   show("jogadores");
+  criarAbas(document.getElementById("abasJogadores"),
+    [["geral","Geral"],...ORDEM_TIPOS.map(t=>[t,TIPOS[t]])],tipoJogadores,
+    t=>{tipoJogadores=t;carregarJogadores();});
   document.getElementById("buscaJogadores").value="";
   document.getElementById("avisoBuscaJogadores").style.display="none";
   const area=document.getElementById("listaJogadores");
@@ -1518,20 +1670,17 @@ async function carregarJogadores(){
   }
   area.textContent="Carregando...";
   try{
-    const levels=await buscarTudo(()=>db.from("level_submissions")
-      .select("level_id,level_name")
-      .eq("status","approved")
-      .order("position",{ascending:true,nullsFirst:false})
-      .order("created_at",{ascending:true})
-      .order("id",{ascending:true}));
+    const levels=await levelsComPosicao("level_id,level_name");
 
     const pontos=new Map();
     const infoLevel=new Map();
-    levels.forEach((l,i)=>{
+    levels.forEach(l=>{
+      if(tipoJogadores!=="geral"&&l.cat!==tipoJogadores) return;
       const k=String(l.level_id).trim();
       if(!pontos.has(k)){
-        pontos.set(k,pontosDoLevel(i+1));
-        infoLevel.set(k,{nome:l.level_name,pos:i+1,pts:pontosDoLevel(i+1)});
+        const pts=pontosDoLevel(l.pos);
+        pontos.set(k,pts);
+        infoLevel.set(k,{nome:l.level_name,pos:l.pos,pts,cat:l.cat});
       }
     });
 
@@ -1571,9 +1720,9 @@ async function carregarJogadores(){
       .forEach((j,i)=>{
         const nome=(j.perfil&&j.perfil.nickname)||"Jogador";
         const uf=(j.perfil&&j.perfil.state)?" ("+j.perfil.state+")":"";
-        const lista=[...j.levels].map(k=>infoLevel.get(k)).sort((a,b)=>a.pos-b.pos);
-        const itens=lista.map(l=>"#"+l.pos+" — "+l.nome+(l.pos>150?" (Legacy, sem pontos)":" (+"+fmt(l.pts)+" pts)"));
-        const hardest=lista.length?"#"+lista[0].pos+" — "+lista[0].nome:"—";
+        const lista=[...j.levels].map(k=>infoLevel.get(k)).sort((a,b)=>b.pts-a.pts||a.pos-b.pos);
+        const itens=lista.map(l=>"#"+l.pos+" — "+l.nome+" ["+nomeTipo(l.cat)+"]"+(l.pos>150?" (Legacy, sem pontos)":" (+"+fmt(l.pts)+" pts)"));
+        const hardest=lista.length?"#"+lista[0].pos+" — "+lista[0].nome+" ["+nomeTipo(lista[0].cat)+"]":"—";
         const perfil={nome,uf:(j.perfil&&j.perfil.state)||"",
           avatar:j.perfil&&j.perfil.avatar,pontos:j.pontos,hardest,itens};
         const card=criarCard((["🥇","🥈","🥉"][i]||"#"+(i+1))+" — "+nome+uf,
