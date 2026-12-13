@@ -62,17 +62,22 @@ button.btnId{width:auto;padding:7px 13px;margin:8px 0 0;font-size:12px}
 .sino{position:absolute;right:12px;top:16px;width:auto;margin:0;padding:8px 10px;background:transparent;font-size:22px}
 .contador{position:absolute;top:0;right:0;min-width:18px;height:18px;border-radius:9px;background:#e53935;color:#fff;font-size:11px;font-weight:bold;line-height:18px;padding:0 4px}
 .notificacao.nova{background:#223552}
+#inicio button.cartaoPerfil{display:flex;align-items:center;gap:12px;text-align:left;background:#19263a;border:2px solid #f5d000;color:#fff}
+.fotoMini{width:46px;height:46px;border-radius:50%;border:2px solid #f5d000;background:#334966;color:#f5d000;font-size:20px;font-weight:bold;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none}
+.fotoMini img{width:100%;height:100%;object-fit:cover;display:block}
+#cartaoNovas{margin:0 0 0 auto}
 </style>
 </head>
 <body>
 
-<header><h1><svg class="cubo" viewBox="0 0 32 32" aria-hidden="true"><rect x="1.5" y="1.5" width="29" height="29" rx="3" fill="#f5d000" stroke="#0b1220" stroke-width="3"/><rect x="7" y="9" width="6" height="7" fill="#0b1220"/><rect x="19" y="9" width="6" height="7" fill="#0b1220"/><rect x="8" y="21" width="16" height="3" fill="#0b1220"/></svg>DAVZYN LIST</h1><button type="button" id="sino" class="sino" data-action="notificacoes" aria-label="Notificações" title="Notificações" style="display:none">🔔<span id="sinoContador" class="contador" style="display:none">0</span></button></header>
+<header><h1><svg class="cubo" viewBox="0 0 32 32" aria-hidden="true"><rect x="1.5" y="1.5" width="29" height="29" rx="3" fill="#f5d000" stroke="#0b1220" stroke-width="3"/><rect x="7" y="9" width="6" height="7" fill="#0b1220"/><rect x="19" y="9" width="6" height="7" fill="#0b1220"/><rect x="8" y="21" width="16" height="3" fill="#0b1220"/></svg>DAVZYN LIST</h1><button type="button" id="sino" class="sino" data-action="notificacoes" aria-label="Notificações" title="Notificações">🔔<span id="sinoContador" class="contador" style="display:none">0</span></button></header>
 
 <main>
 <h2>Bem-vindo à DAVZYN LIST!</h2>
 <p>Um ranking dos levels mais difíceis enviados pelos jogadores.</p>
 
 <div id="inicio">
+<button type="button" id="cartaoPerfil" class="cartaoPerfil" data-action="meuperfil" style="display:none"></button>
 <button class="yellow" data-screen="formulario">Enviar um Nível</button>
 <button class="green" data-action="ranking">Entrar na Lista</button>
 <button class="green" data-action="jogadores">Ranking de Jogadores</button>
@@ -233,6 +238,17 @@ button.btnId{width:auto;padding:7px 13px;margin:8px 0 0;font-size:12px}
 <button class="blue" data-screen="jogadores">Voltar</button>
 </section>
 
+<section id="resumoPerfil" class="panel">
+<div id="resumoPerfilCabecalho"></div>
+<h2>Notificações</h2>
+<div id="resumoNotificacoes"></div>
+<h2>Hardests</h2>
+<div id="resumoHardests"></div>
+<div id="resumoLevels"></div>
+<button class="yellow" data-action="editarPerfil">Editar perfil e enviar record</button>
+<button class="blue" data-screen="inicio">Voltar</button>
+</section>
+
 <section id="notificacoes" class="panel">
 <h2>Notificações</h2>
 <div id="listaNotificacoes"></div>
@@ -261,6 +277,7 @@ let db=null;
 let usuarioAtual=null;
 let novoAvatar=null;
 let userSino=null;
+let perfilAtual=null;
 let emRecuperacao=location.hash.includes("type=recovery");
 
 // NAVEGAÇÃO: funciona mesmo se o Supabase estiver indisponível.
@@ -286,6 +303,8 @@ document.addEventListener("click",async e=>{
   if(botao.dataset.action==="jogadores") await carregarJogadores();
   if(botao.dataset.action==="sair") await sair();
   if(botao.dataset.action==="notificacoes") await abrirNotificacoes();
+  if(botao.dataset.action==="meuperfil") await abrirResumoPerfil();
+  if(botao.dataset.action==="editarPerfil") await abrirPerfil();
 });
 
 function mensagem(id,texto){
@@ -399,7 +418,7 @@ async function verificarSessao(){
       show("admin");
       await carregarAdmin();
     }else{
-      await abrirPerfil();
+      show("inicio");
     }
   }catch(error){
     console.error(error);
@@ -410,7 +429,7 @@ async function verificarSessao(){
 
 if(db){
   db.auth.onAuthStateChange((event,session)=>{
-    setTimeout(()=>atualizarSino(session),0);
+    setTimeout(()=>{atualizarSino(session);atualizarCartaoPerfil(session);},0);
     if(event==="PASSWORD_RECOVERY"){
       emRecuperacao=true;
       show("recuperar");
@@ -569,6 +588,7 @@ document.getElementById("nicknameForm").addEventListener("submit",async e=>{
     document.getElementById("nicknameAtual").textContent=nickname;
     novoAvatar=null;
     mensagem("mensagemPerfil","Perfil atualizado!");
+    await atualizarCartaoPerfil({user});
   }catch(error){
     mensagem("mensagemPerfil","Erro ao salvar: "+error.message);
   }
@@ -1230,10 +1250,17 @@ document.getElementById("removerFoto").addEventListener("click",()=>{
 });
 
 // SINO DE NOTIFICAÇÕES
+let novasAtual=0;
 function definirContador(n){
+  novasAtual=n;
   const c=document.getElementById("sinoContador");
   c.textContent=n>99?"99+":String(n);
   c.style.display=n>0?"inline-block":"none";
+  const b=document.getElementById("cartaoNovas");
+  if(b){
+    b.textContent="🔔 "+(n>99?"99+":n);
+    b.style.display=n>0?"inline-block":"none";
+  }
 }
 
 async function contarNaoLidas(){
@@ -1253,20 +1280,17 @@ async function contarNaoLidas(){
 async function atualizarSino(session){
   const sino=document.getElementById("sino");
   const user=session&&session.user;
-  if(!user||isAdmin(user)){
+  sino.style.display="block";
+  if(!user){
     userSino=null;
-    sino.style.display="none";
     definirContador(0);
     return;
   }
   userSino=user;
-  sino.style.display="block";
   await contarNaoLidas();
 }
 
-async function abrirNotificacoes(){
-  show("notificacoes");
-  const area=document.getElementById("listaNotificacoes");
+async function renderizarNotificacoes(area){
   if(!db||!userSino){
     area.textContent="Entre na sua conta para ver as notificações.";
     return;
@@ -1290,10 +1314,10 @@ async function abrirNotificacoes(){
       card.className="level notificacao"+(n.read?"":" nova");
       const texto=document.createElement("p");
       texto.textContent=n.message;
-      const data_=document.createElement("span");
-      data_.className="small";
-      data_.textContent=new Date(n.created_at).toLocaleString("pt-BR");
-      card.append(texto,data_);
+      const quando=document.createElement("span");
+      quando.className="small";
+      quando.textContent=new Date(n.created_at).toLocaleString("pt-BR");
+      card.append(texto,quando);
       area.append(card);
     });
 
@@ -1307,6 +1331,135 @@ async function abrirNotificacoes(){
     area.textContent="Erro ao carregar notificações: "+error.message;
     console.error(error);
   }
+}
+
+async function abrirNotificacoes(){
+  show("notificacoes");
+  await renderizarNotificacoes(document.getElementById("listaNotificacoes"));
+}
+
+// PERFIL NA TELA INICIAL
+function alternarBotoesConta(logado){
+  document.querySelectorAll('#inicio [data-screen="login"],#inicio [data-screen="cadastro"]')
+    .forEach(b=>{b.style.display=logado?"none":"";});
+}
+
+function montarCartaoPerfil(data){
+  perfilAtual=data;
+  const cartao=document.getElementById("cartaoPerfil");
+  const foto=document.createElement("div");
+  foto.className="fotoMini";
+  foto.append(criarFoto(data.avatar,data.nickname));
+  const info=document.createElement("div");
+  const nome=document.createElement("strong");
+  nome.textContent=rotuloJogador(data);
+  const dica=document.createElement("div");
+  dica.className="small";
+  dica.textContent="Toque para ver seu perfil";
+  info.append(nome,dica);
+  const novas=document.createElement("span");
+  novas.id="cartaoNovas";
+  novas.className="chip";
+  novas.style.display="none";
+  cartao.replaceChildren(foto,info,novas);
+  cartao.style.display="flex";
+  alternarBotoesConta(true);
+  definirContador(novasAtual);
+}
+
+async function atualizarCartaoPerfil(session){
+  const cartao=document.getElementById("cartaoPerfil");
+  const user=session&&session.user;
+  if(!db||!user||isAdmin(user)){
+    perfilAtual=null;
+    cartao.style.display="none";
+    alternarBotoesConta(false);
+    return;
+  }
+  try{
+    const {data,error}=await db.from("player_profiles")
+      .select("nickname,state,avatar")
+      .eq("user_id",user.id)
+      .single();
+    if(error) throw error;
+    montarCartaoPerfil(data);
+  }catch(error){
+    console.error(error);
+    cartao.style.display="none";
+    alternarBotoesConta(false);
+  }
+}
+
+async function abrirResumoPerfil(){
+  show("resumoPerfil");
+  const cab=document.getElementById("resumoPerfilCabecalho");
+  const notif=document.getElementById("resumoNotificacoes");
+  const hard=document.getElementById("resumoHardests");
+  const lev=document.getElementById("resumoLevels");
+  if(!db||!userSino||!perfilAtual){
+    cab.textContent="Entre na sua conta para ver seu perfil.";
+    notif.textContent="";
+    hard.textContent="";
+    lev.textContent="";
+    return;
+  }
+  hard.textContent="Carregando...";
+  lev.textContent="";
+  const pNotif=renderizarNotificacoes(notif);
+  try{
+    const niveis=await buscarTudo(()=>db.from("level_submissions")
+      .select("level_id,level_name")
+      .eq("status","approved")
+      .order("position",{ascending:true,nullsFirst:false})
+      .order("created_at",{ascending:true})
+      .order("id",{ascending:true}));
+    const info=new Map();
+    niveis.forEach((l,i)=>{
+      const k=String(l.level_id).trim();
+      if(!info.has(k)) info.set(k,{nome:l.level_name,pos:i+1});
+    });
+    const records=await buscarTudo(()=>db.from("player_records")
+      .select("level_id")
+      .eq("user_id",userSino.id)
+      .eq("status","approved")
+      .eq("percentage",100)
+      .order("id",{ascending:true}));
+    const feitos=new Map();
+    records.forEach(r=>{
+      const k=String(r.level_id).trim();
+      if(info.has(k)&&!feitos.has(k)) feitos.set(k,info.get(k));
+    });
+    const lista=[...feitos.values()].sort((a,b)=>a.pos-b.pos);
+    const pontos=Math.round(lista.reduce((t,l)=>t+pontosDoLevel(l.pos),0)*100)/100;
+
+    const foto=document.createElement("div");
+    foto.className="avatarGrande";
+    foto.append(criarFoto(perfilAtual.avatar,perfilAtual.nickname));
+    const titulo=document.createElement("h2");
+    titulo.textContent=rotuloJogador(perfilAtual);
+    const resumo=document.createElement("p");
+    resumo.textContent="Pontos: "+fmt(pontos)+" | Levels completados: "+lista.length;
+    const melhor=document.createElement("p");
+    melhor.className="status";
+    melhor.textContent="Hardest: "+(lista.length?"#"+lista[0].pos+" — "+lista[0].nome:"—");
+    cab.replaceChildren(foto,titulo,resumo,melhor);
+
+    hard.replaceChildren();
+    if(!lista.length){
+      hard.textContent="Você ainda não completou nenhum level da lista.";
+    }else{
+      lista.slice(0,3).forEach((l,i)=>hard.append(criarCard("#"+l.pos+" — "+l.nome,
+        (i===0?"Hardest · ":"")+textoPontos(l.pos))));
+    }
+    const itens=lista.map(l=>"#"+l.pos+" — "+l.nome+(l.pos>150?" (Legacy, sem pontos)":" (+"+fmt(pontosDoLevel(l.pos))+" pts)"));
+    const det=criarDetalhes("Levels completados ("+itens.length+")",itens,"Nenhum level completado ainda.");
+    det.open=true;
+    lev.replaceChildren(det);
+  }catch(error){
+    hard.textContent="Erro ao carregar perfil: "+error.message;
+    console.error(error);
+  }
+  await pNotif;
 }
 
 setInterval(()=>{ if(userSino) contarNaoLidas(); },60000);
