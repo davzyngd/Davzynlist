@@ -210,6 +210,8 @@ button.avatar img,.avatarGrande img{width:100%;height:100%;object-fit:cover;disp
 <section id="jogadores" class="panel">
 <h2>Ranking de Jogadores</h2>
 <p class="small">Pontos por level completado (100%), conforme a posição do level na lista.</p>
+<input id="buscaJogadores" type="search" placeholder="Pesquisar jogador ou level..." autocomplete="off">
+<p id="avisoBuscaJogadores" class="small" style="display:none">Nenhum resultado encontrado.</p>
 <div id="listaJogadores"></div>
 <button class="blue" data-screen="inicio">Voltar</button>
 </section>
@@ -221,6 +223,8 @@ button.avatar img,.avatarGrande img{width:100%;height:100%;object-fit:cover;disp
 
 <section id="ranking" class="panel">
 <h2>Ranking DAVZYN LIST</h2>
+<input id="buscaLevels" type="search" placeholder="Pesquisar level, criador ou victor..." autocomplete="off">
+<p id="avisoBuscaLevels" class="small" style="display:none">Nenhum resultado encontrado.</p>
 <div id="levelsAprovados"></div>
 <button class="blue" data-screen="inicio">Voltar</button>
 </section>
@@ -904,26 +908,21 @@ function criarDetalhes(titulo,itens,vazio){
 
 // records aprovados com 100% e os perfis dos jogadores
 async function buscarVictors(){
-  const {data:records,error}=await db.from("player_records")
+  const records=await buscarTudo(()=>db.from("player_records")
     .select("user_id,level_id")
     .eq("status","approved")
-    .eq("percentage",100);
-  if(error) throw error;
+    .eq("percentage",100)
+    .order("id",{ascending:true}));
   const ids=[...new Set(records.map(r=>r.user_id))];
-  let perfis=[];
-  if(ids.length){
-    const r=await db.from("player_profiles")
-      .select("user_id,nickname,state")
-      .in("user_id",ids);
-    if(r.error) throw r.error;
-    perfis=r.data;
-  }
+  const perfis=await buscarPerfis(ids,"user_id,nickname,state");
   return {records,nomes:new Map(perfis.map(p=>[p.user_id,p]))};
 }
 
 // RANKING PÚBLICO (ordenado pela posição definida no Admin Panel)
 async function carregarRanking(){
   show("ranking");
+  document.getElementById("buscaLevels").value="";
+  document.getElementById("avisoBuscaLevels").style.display="none";
   const area=document.getElementById("levelsAprovados");
   if(!db){
     area.textContent="Sem conexão com o banco de dados. Atualize a página.";
@@ -967,6 +966,7 @@ async function carregarRanking(){
         .map(id=>rotuloJogador(nomesVictors.get(id)))
         .sort((a,b)=>a.localeCompare(b));
       card.append(criarDetalhes("Victors ("+vs.length+")",vs,"Ninguém completou ainda."));
+      card.dataset.busca=normalizar(level.level_name+" "+level.creator_name+" "+level.level_id+" "+vs.join(" "));
       area.append(card);
     });
   }catch(error){
@@ -974,6 +974,54 @@ async function carregarRanking(){
     console.error(error);
   }
 }
+
+// BUSCA SEM LIMITE: o Supabase devolve no máximo 1000 linhas por pedido
+async function buscarTudo(montar){
+  const tamanho=1000;
+  let tudo=[];
+  for(let de=0;;de+=tamanho){
+    const {data,error}=await montar().range(de,de+tamanho-1);
+    if(error) throw error;
+    tudo=tudo.concat(data);
+    if(data.length<tamanho) break;
+  }
+  return tudo;
+}
+
+async function buscarPerfis(ids,colunas){
+  const lotes=[];
+  for(let i=0;i<ids.length;i+=50) lotes.push(ids.slice(i,i+50));
+  const respostas=await Promise.all(lotes.map(lote=>
+    db.from("player_profiles").select(colunas).in("user_id",lote)));
+  let perfis=[];
+  respostas.forEach(r=>{
+    if(r.error) throw r.error;
+    perfis=perfis.concat(r.data);
+  });
+  return perfis;
+}
+
+// PESQUISA
+function normalizar(t){
+  return String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+}
+
+function aplicarBusca(idCampo,idLista,idAviso){
+  const termo=normalizar(document.getElementById(idCampo).value);
+  const cards=document.getElementById(idLista).querySelectorAll(".level[data-busca]");
+  let achou=0;
+  cards.forEach(c=>{
+    const ok=!termo||c.dataset.busca.includes(termo);
+    c.style.display=ok?"":"none";
+    if(ok) achou++;
+  });
+  document.getElementById(idAviso).style.display=(termo&&cards.length&&!achou)?"block":"none";
+}
+
+document.getElementById("buscaJogadores").addEventListener("input",
+  ()=>aplicarBusca("buscaJogadores","listaJogadores","avisoBuscaJogadores"));
+document.getElementById("buscaLevels").addEventListener("input",
+  ()=>aplicarBusca("buscaLevels","levelsAprovados","avisoBuscaLevels"));
 
 // FOTO E PERFIL PÚBLICO
 function avatarValido(src){
@@ -1072,6 +1120,8 @@ function pontosDoLevel(posicao){
 // RANKING DE JOGADORES
 async function carregarJogadores(){
   show("jogadores");
+  document.getElementById("buscaJogadores").value="";
+  document.getElementById("avisoBuscaJogadores").style.display="none";
   const area=document.getElementById("listaJogadores");
   if(!db){
     area.textContent="Sem conexão com o banco de dados. Atualize a página.";
@@ -1079,12 +1129,12 @@ async function carregarJogadores(){
   }
   area.textContent="Carregando...";
   try{
-    const {data:levels,error:e1}=await db.from("level_submissions")
+    const levels=await buscarTudo(()=>db.from("level_submissions")
       .select("level_id,level_name")
       .eq("status","approved")
       .order("position",{ascending:true,nullsFirst:false})
-      .order("created_at",{ascending:true});
-    if(e1) throw e1;
+      .order("created_at",{ascending:true})
+      .order("id",{ascending:true}));
 
     const pontos=new Map();
     const infoLevel=new Map();
@@ -1096,11 +1146,11 @@ async function carregarJogadores(){
       }
     });
 
-    const {data:records,error:e2}=await db.from("player_records")
+    const records=await buscarTudo(()=>db.from("player_records")
       .select("user_id,level_id")
       .eq("status","approved")
-      .eq("percentage",100);
-    if(e2) throw e2;
+      .eq("percentage",100)
+      .order("id",{ascending:true}));
 
     const jogadores=new Map();
     records.forEach(r=>{
@@ -1121,10 +1171,7 @@ async function carregarJogadores(){
     }
 
     const ids=[...jogadores.keys()];
-    const {data:perfis,error:e3}=await db.from("player_profiles")
-      .select("user_id,nickname,state,avatar")
-      .in("user_id",ids);
-    if(e3) throw e3;
+    const perfis=await buscarPerfis(ids,"user_id,nickname,state,avatar");
     const nomes=new Map(perfis.map(p=>[p.user_id,p]));
 
     ids.map(id=>({...jogadores.get(id),perfil:nomes.get(id)}))
@@ -1140,6 +1187,7 @@ async function carregarJogadores(){
         const card=criarCard("#"+(i+1)+" — "+nome+uf,
           "Pontos: "+j.pontos+" | Levels verificados: "+lista.length+" | Hardest: "+hardest);
         card.classList.add("jogador");
+        card.dataset.busca=normalizar(nome+" "+uf+" "+lista.map(l=>l.nome).join(" "));
         card.append(criarAvatar(perfil),
           criarDetalhes("Ver levels verificados ("+itens.length+")",itens,""));
         area.append(card);
