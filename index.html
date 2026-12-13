@@ -3,184 +3,255 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DAVZYN LIST</title>
-
 <style>
-* {
-    box-sizing: border-box;
-}
-
-body {
-    margin: 0;
-    font-family: Arial, sans-serif;
-    background: #101827;
-    color: white;
-    text-align: center;
-}
-
-header {
-    background: #19263a;
-    padding: 20px;
-    border-bottom: 2px solid #f5d000;
-}
-
-header h1 {
-    color: #f5d000;
-    margin: 0;
-    font-size: 30px;
-}
-
-main {
-    padding: 30px 15px;
-}
-
-h2 {
-    color: #f5d000;
-}
-
-p {
-    color: #cbd5e1;
-}
-
-button {
-    border: none;
-    border-radius: 7px;
-    padding: 13px 20px;
-    margin: 7px;
-    font-size: 15px;
-    font-weight: bold;
-    cursor: pointer;
-}
-
-.yellow {
-    background: #f5d000;
-    color: #111827;
-}
-
-.blue {
-    background: #334966;
-    color: white;
-}
-
-.green {
-    background: #159447;
-    color: white;
-}
-
-#formulario {
-    display: none;
-    max-width: 430px;
-    margin: 30px auto;
-    padding: 20px;
-    background: #19263a;
-    border: 1px solid #52647d;
-    border-radius: 12px;
-}
-
-input {
-    width: 100%;
-    padding: 13px;
-    margin: 9px 0;
-    border: 1px solid #52647d;
-    border-radius: 6px;
-    background: #101827;
-    color: white;
-    font-size: 15px;
-}
-
-label {
-    display: block;
-    text-align: left;
-    margin-top: 12px;
-    color: #f5d000;
-}
-
-.aviso {
-    font-size: 12px;
-    color: #aebbd0;
-}
+*{box-sizing:border-box}
+body{margin:0;background:#101827;color:white;font-family:Arial,sans-serif;text-align:center}
+header{background:#19263a;padding:22px;border-bottom:2px solid #f5d000}
+header h1{margin:0;color:#f5d000}
+main{padding:25px 15px}
+h2{color:#f5d000}
+p{color:#cbd5e1}
+button{border:0;border-radius:7px;padding:12px 18px;margin:6px;font-weight:bold;cursor:pointer}
+.yellow{background:#f5d000;color:#111}
+.blue{background:#334966;color:white}
+.green{background:#159447;color:white}
+.panel{display:none;max-width:500px;margin:25px auto;padding:20px;background:#19263a;border:1px solid #52647d;border-radius:12px}
+input{display:block;width:100%;padding:13px;margin:10px 0;border:1px solid #52647d;border-radius:6px;background:#101827;color:white}
+label{display:block;text-align:left;color:#f5d000;margin-top:12px}
+.level{background:#19263a;padding:15px;margin:12px auto;border-radius:9px;max-width:550px;text-align:left;overflow-wrap:anywhere}
+.level a{color:#f5d000}
+.small{font-size:12px;color:#aebbd0}
 </style>
 </head>
-
 <body>
 
-<header>
-    <h1>DAVZYN LIST</h1>
-</header>
+<header><h1>DAVZYN LIST</h1></header>
 
 <main>
-    <h2>Bem-vindo à Davzyn List!</h2>
+<h2>Bem-vindo à Davzyn List!</h2>
+<p>Um ranking dos levels mais difíceis enviados pelos jogadores.</p>
 
-    <p>
-        Um ranking dos levels mais difíceis enviados
-        pelos jogadores.
-    </p>
+<button class="yellow" onclick="show('formulario')">Enviar um Nível</button>
+<button class="green" onclick="carregarRanking()">Entrar na Lista</button>
+<button class="blue" onclick="show('login')">Admin Panel</button>
 
-    <button class="yellow" onclick="abrirFormulario()">
-        Enviar um Nível
-    </button>
+<section id="formulario" class="panel">
+<h2>Enviar um Nível</h2>
+<form id="formEnvio">
+<label>Nome do Level</label>
+<input id="nome" required maxlength="100" placeholder="Nome do level">
 
-    <button class="green" onclick="alert('Stats Viewer em desenvolvimento!')">
-        Stats Viewer
-    </button>
+<label>ID do Level</label>
+<input id="levelid" required maxlength="30" placeholder="ID do Geometry Dash">
 
-    <button class="blue" onclick="alert('Ranking em desenvolvimento!')">
-        Entrar na Lista
-    </button>
+<label>Nome do Criador</label>
+<input id="criador" required maxlength="100" placeholder="Nome do criador">
 
-    <section id="formulario">
-        <h2>Enviar um Nível</h2>
+<label>Link do vídeo de verificação</label>
+<input id="video" type="url" required placeholder="https://...">
 
-        <form id="formEnvio">
-            <label>Nome do Level</label>
-            <input type="text" id="nome" required
-                placeholder="Ex: Silent Clubstep">
+<button class="yellow" type="submit">Enviar Level</button>
+<button class="blue" type="button" onclick="show('')">Voltar</button>
+</form>
+<p id="mensagemEnvio" class="small"></p>
+</section>
 
-            <label>ID do Level</label>
-            <input type="text" id="id" required
-                placeholder="ID do Geometry Dash">
+<section id="login" class="panel">
+<h2>Admin Panel</h2>
+<form id="loginForm">
+<label>E-mail do administrador</label>
+<input id="email" type="email" required placeholder="Seu e-mail">
 
-            <label>Nome do Criador</label>
-            <input type="text" id="criador" required
-                placeholder="Seu nome">
+<label>Senha</label>
+<input id="senha" type="password" required placeholder="Sua senha">
 
-            <label>Link do vídeo de verificação</label>
-            <input type="url" id="video" required
-                placeholder="https://youtube.com/...">
+<button class="yellow" type="submit">Entrar</button>
+<button class="blue" type="button" onclick="show('')">Voltar</button>
+</form>
+<p id="mensagemLogin" class="small"></p>
+</section>
 
-            <button class="yellow" type="submit">
-                Enviar Level
-            </button>
+<section id="admin" class="panel">
+<h2>Envios recebidos</h2>
+<div id="envios"></div>
+<button class="blue" onclick="sair()">Sair</button>
+</section>
 
-            <button class="blue" type="button"
-                onclick="fecharFormulario()">
-                Voltar
-            </button>
-        </form>
+<section id="ranking" class="panel">
+<h2>Ranking DAVZYN LIST</h2>
+<div id="levelsAprovados"></div>
+<button class="blue" onclick="show('')">Voltar</button>
+</section>
 
-        <p class="aviso">
-            O envio ainda não está conectado a um banco de dados.
-        </p>
-    </section>
 </main>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-function abrirFormulario() {
-    document.getElementById("formulario").style.display = "block";
+const SUPABASE_URL = "https://dojyrjyypjffabtbcuhp.supabase.co/rest/v1/";
+const SUPABASE_KEY = "sb_publishable_Q7awGQBVDCZFF4-tVej5VA_a5tRHkyf";
+
+const db = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_KEY
+);
+
+function show(id){
+  document.querySelectorAll('.panel').forEach(p=>p.style.display='none');
+  if(id) document.getElementById(id).style.display='block';
 }
 
-function fecharFormulario() {
-    document.getElementById("formulario").style.display = "none";
-}
+document.getElementById('formEnvio').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const msg=document.getElementById('mensagemEnvio');
+  msg.textContent='Enviando...';
 
-document.getElementById("formEnvio").addEventListener("submit", function(event) {
-    event.preventDefault();
+  const {error}=await db.from('level_submissions').insert({
+    level_name:document.getElementById('nome').value.trim(),
+    level_id:document.getElementById('levelid').value.trim(),
+    creator_name:document.getElementById('criador').value.trim(),
+    verification_video:document.getElementById('video').value.trim(),
+    status:'pending'
+  });
 
-    alert("O formulário está pronto! A próxima etapa é conectar o sistema de recebimento dos níveis.");
-
+  if(error){
+    msg.textContent='Erro ao enviar. Confira a conexão e tente novamente.';
+    console.error(error);
+  }else{
+    msg.textContent='Level enviado! Aguarde a análise.';
+    e.target.reset();
+  }
 });
-</script>
 
+document.getElementById('loginForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const msg=document.getElementById('mensagemLogin');
+  msg.textContent='Entrando...';
+
+  const {error}=await db.auth.signInWithPassword({
+    email:document.getElementById('email').value.trim(),
+    password:document.getElementById('senha').value
+  });
+
+  if(error){
+    msg.textContent='Não foi possível entrar. Confira seus dados.';
+    return;
+  }
+
+  show('admin');
+  await carregarEnvios();
+});
+
+async function carregarEnvios(){
+  const area=document.getElementById('envios');
+  area.textContent='Carregando envios...';
+
+  const {data,error}=await db.from('level_submissions')
+    .select('*')
+    .eq('status','pending')
+    .order('created_at',{ascending:true});
+
+  if(error){
+    area.textContent='Erro ao carregar envios. Verifique as permissões.';
+    console.error(error);
+    return;
+  }
+
+  area.replaceChildren();
+
+  if(!data.length){
+    area.textContent='Nenhum level pendente!';
+    return;
+  }
+
+  data.forEach(level=>{
+    const card=document.createElement('div');
+    card.className='level';
+
+    const title=document.createElement('h3');
+    title.textContent=level.level_name;
+
+    const details=document.createElement('p');
+    details.textContent='ID: '+level.level_id+' | Criador: '+level.creator_name;
+
+    const video=document.createElement('a');
+    video.href=level.verification_video;
+    video.target='_blank';
+    video.rel='noopener noreferrer';
+    video.textContent='Assistir verificação';
+
+    const approve=document.createElement('button');
+    approve.className='green';
+    approve.textContent='Aprovar';
+    approve.onclick=()=>alterarStatus(level.id,'approved');
+
+    const reject=document.createElement('button');
+    reject.className='blue';
+    reject.textContent='Recusar';
+    reject.onclick=()=>alterarStatus(level.id,'rejected');
+
+    card.append(title,details,video,document.createElement('br'),approve,reject);
+    area.append(card);
+  });
+}
+
+async function alterarStatus(id,status){
+  const {error}=await db.from('level_submissions')
+    .update({status})
+    .eq('id',id);
+
+  if(error){
+    alert('Não foi possível atualizar. Confira as permissões.');
+    console.error(error);
+    return;
+  }
+
+  await carregarEnvios();
+}
+
+async function carregarRanking(){
+  show('ranking');
+  const area=document.getElementById('levelsAprovados');
+  area.textContent='Carregando ranking...';
+
+  const {data,error}=await db.from('level_submissions')
+    .select('level_name,level_id,creator_name,verification_video')
+    .eq('status','approved')
+    .order('created_at',{ascending:true});
+
+  if(error){
+    area.textContent='Erro ao carregar o ranking.';
+    console.error(error);
+    return;
+  }
+
+  area.replaceChildren();
+
+  if(!data.length){
+    area.textContent='Ainda não existem levels aprovados.';
+    return;
+  }
+
+  data.forEach((level,index)=>{
+    const card=document.createElement('div');
+    card.className='level';
+
+    const title=document.createElement('h3');
+    title.textContent='#'+(index+1)+' — '+level.level_name;
+
+    const details=document.createElement('p');
+    details.textContent='ID: '+level.level_id+' | Criador: '+level.creator_name;
+
+    card.append(title,details);
+    area.append(card);
+  });
+}
+
+async function sair(){
+  await db.auth.signOut();
+  show('');
+}
+</script>
 </body>
 </html>
