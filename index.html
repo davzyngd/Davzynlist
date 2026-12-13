@@ -18,14 +18,30 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .blue{background:#334966;color:white}
 .green{background:#159447;color:white}
 .panel{display:none;max-width:550px;margin:25px auto;padding:20px;background:#19263a;border:1px solid #52647d;border-radius:12px}
-input{display:block;width:100%;padding:13px;margin:10px 0;border:1px solid #52647d;border-radius:6px;background:#101827;color:white}
+input,select{display:block;width:100%;padding:13px;margin:10px 0;border:1px solid #52647d;border-radius:6px;background:#101827;color:white}
 label{display:block;text-align:left;color:#f5d000;margin-top:12px}
 .level{background:#19263a;padding:15px;margin:12px auto;border-radius:9px;max-width:550px;text-align:left;overflow-wrap:anywhere;border:1px solid #334966}
 .level a{color:#f5d000}
 .small{font-size:12px;color:#aebbd0}
 .status{font-weight:bold;color:#f5d000}
+select option{background:#101827;color:white}
 hr{border:0;border-top:1px solid #52647d;margin:22px 0}
 #avisoConexao{max-width:550px;margin:15px auto;color:#f5d000;font-size:13px}
+body{background:radial-gradient(circle at top,#1b2b45 0,#101827 55%) fixed;min-height:100vh;line-height:1.4}
+header{background:linear-gradient(90deg,#19263a,#223552);position:sticky;top:0;z-index:5;box-shadow:0 2px 12px #0008}
+header h1{letter-spacing:3px;font-size:clamp(22px,6vw,34px)}
+button{transition:transform .1s,filter .15s}
+button:hover{filter:brightness(1.12)}
+button:active{transform:scale(.97)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #f5d000;outline-offset:2px}
+#inicio{display:flex;flex-direction:column;gap:10px;max-width:420px;margin:22px auto}
+#inicio button{margin:0;padding:15px;font-size:16px}
+.panel{box-shadow:0 8px 24px #0006}
+.level{border-left:4px solid #f5d000}
+.level h3{margin:0 0 6px}
+.video{position:relative;padding-top:56.25%;margin:10px 0;border-radius:8px;overflow:hidden;background:#000}
+.video iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+@media(max-width:480px){main{padding:18px 10px}.panel{padding:16px}button{width:100%;margin:6px 0}}
 </style>
 </head>
 <body>
@@ -39,6 +55,7 @@ hr{border:0;border-top:1px solid #52647d;margin:22px 0}
 <div id="inicio">
 <button class="yellow" data-screen="formulario">Enviar um Nível</button>
 <button class="green" data-action="ranking">Entrar na Lista</button>
+<button class="green" data-action="jogadores">Ranking de Jogadores</button>
 <button class="blue" data-screen="login">Entrar na Conta</button>
 <button class="blue" data-screen="cadastro">Criar Conta</button>
 <button class="blue" data-screen="adminLogin">Admin Panel</button>
@@ -82,7 +99,9 @@ hr{border:0;border-top:1px solid #52647d;margin:22px 0}
 <form id="nicknameForm">
 <label>Alterar nickname</label>
 <input id="nicknameEditado" minlength="3" maxlength="20" required>
-<button class="yellow" type="submit">Salvar nickname</button>
+<label>Estado (Brasil)</label>
+<select id="estadoPerfil"></select>
+<button class="yellow" type="submit">Salvar perfil</button>
 </form>
 <p id="mensagemPerfil" class="small"></p>
 
@@ -176,6 +195,13 @@ hr{border:0;border-top:1px solid #52647d;margin:22px 0}
 <button class="blue" data-action="sair">Sair</button>
 </section>
 
+<section id="jogadores" class="panel">
+<h2>Ranking de Jogadores</h2>
+<p class="small">Pontos por level completado (100%), conforme a posição do level na lista.</p>
+<div id="listaJogadores"></div>
+<button class="blue" data-screen="inicio">Voltar</button>
+</section>
+
 <section id="ranking" class="panel">
 <h2>Ranking DAVZYN LIST</h2>
 <div id="levelsAprovados"></div>
@@ -200,7 +226,7 @@ let emRecuperacao=location.hash.includes("type=recovery");
 function show(id){
   document.querySelectorAll(".panel").forEach(p=>p.style.display="none");
   const inicio=document.getElementById("inicio");
-  inicio.style.display=(id==="inicio"||!id)?"block":"none";
+  inicio.style.display=(id==="inicio"||!id)?"flex":"none";
   if(id && id!=="inicio"){
     const tela=document.getElementById(id);
     if(tela) tela.style.display="block";
@@ -216,6 +242,7 @@ document.addEventListener("click",async e=>{
   }
   if(botao.dataset.screen) show(botao.dataset.screen);
   if(botao.dataset.action==="ranking") await carregarRanking();
+  if(botao.dataset.action==="jogadores") await carregarJogadores();
   if(botao.dataset.action==="sair") await sair();
 });
 
@@ -254,6 +281,40 @@ function criarLink(url,texto){
   a.rel="noopener noreferrer";
   a.textContent=texto;
   return a;
+}
+
+function idYoutube(url){
+  try{
+    const u=new URL(url);
+    const h=u.hostname.replace(/^www\.|^m\./,"");
+    let id=null;
+    if(h==="youtu.be") id=u.pathname.slice(1).split("/")[0];
+    else if(h==="youtube.com"||h==="music.youtube.com"){
+      if(u.pathname==="/watch") id=u.searchParams.get("v");
+      else{
+        const m=u.pathname.match(/^\/(shorts|embed|live)\/([\w-]{11})/);
+        if(m) id=m[2];
+      }
+    }
+    return /^[\w-]{11}$/.test(id||"")?id:null;
+  }catch(e){
+    return null;
+  }
+}
+
+function criarVideo(url,titulo){
+  const id=idYoutube(url);
+  if(!id) return null;
+  const box=document.createElement("div");
+  box.className="video";
+  const f=document.createElement("iframe");
+  f.src="https://www.youtube-nocookie.com/embed/"+id;
+  f.title=titulo;
+  f.loading="lazy";
+  f.allowFullscreen=true;
+  f.allow="encrypted-media; picture-in-picture; fullscreen";
+  box.append(f);
+  return box;
 }
 
 function criarBotao(texto,classe,acao){
@@ -421,13 +482,14 @@ async function abrirPerfil(){
     usuarioAtual=user;
 
     const {data,error}=await db.from("player_profiles")
-      .select("nickname")
+      .select("nickname,state")
       .eq("user_id",user.id)
       .single();
     if(error) throw error;
 
     document.getElementById("nicknameAtual").textContent=data.nickname;
     document.getElementById("nicknameEditado").value=data.nickname;
+    document.getElementById("estadoPerfil").value=data.state||"";
     mensagem("mensagemPerfil","");
 
     show("player");
@@ -450,13 +512,14 @@ document.getElementById("nicknameForm").addEventListener("submit",async e=>{
     if(!user) throw new Error("Entre novamente na sua conta.");
 
     const nickname=document.getElementById("nicknameEditado").value.trim();
+    const state=document.getElementById("estadoPerfil").value||null;
     const {error}=await db.from("player_profiles")
-      .update({nickname})
+      .update({nickname,state})
       .eq("user_id",user.id);
     if(error) throw error;
 
     document.getElementById("nicknameAtual").textContent=nickname;
-    mensagem("mensagemPerfil","Nickname atualizado!");
+    mensagem("mensagemPerfil","Perfil atualizado!");
   }catch(error){
     mensagem("mensagemPerfil","Erro ao salvar: "+error.message);
   }
@@ -598,7 +661,9 @@ document.getElementById("formEnvio").addEventListener("submit",async e=>{
     mensagem("mensagemEnvio","Level enviado com sucesso! Aguarde a análise.");
     e.target.reset();
   }catch(error){
-    mensagem("mensagemEnvio","Erro ao enviar: "+error.message);
+    mensagem("mensagemEnvio",error.code==="23505"
+      ?"Esse level já foi enviado ou já está na lista."
+      :"Erro ao enviar: "+error.message);
   }
 });
 
@@ -666,9 +731,14 @@ async function carregarRecordsPendentes(){
       return;
     }
 
+    const {data:perfis}=await db.from("player_profiles")
+      .select("user_id,nickname")
+      .in("user_id",[...new Set(data.map(r=>r.user_id))]);
+    const nomes=new Map((perfis||[]).map(p=>[p.user_id,p.nickname]));
+
     data.forEach(record=>{
       const card=criarCard(record.level_name,
-        "ID: "+record.level_id+" | Record: "+record.percentage+"% | Jogador: "+record.user_id.slice(0,8));
+        "ID: "+record.level_id+" | Record: "+record.percentage+"% | Jogador: "+(nomes.get(record.user_id)||record.user_id.slice(0,8)));
       card.append(
         criarLink(record.proof_video,"Assistir comprovação"),
         document.createElement("br"),
@@ -727,13 +797,29 @@ async function carregarAprovadosAdmin(){
       campo.min="1";
       campo.max=String(data.length);
       campo.value=String(i+1);
-      card.append(campo,criarBotao("Mover para esta posição","yellow",
-        ()=>moverLevel(level.id,Number(campo.value))));
+      card.append(campo,
+        criarBotao("Mover para esta posição","yellow",
+          ()=>moverLevel(level.id,Number(campo.value))),
+        criarBotao("Remover da lista","blue",
+          ()=>removerLevel(level.id,level.level_name)));
       area.append(card);
     });
   }catch(error){
     area.textContent="Erro ao carregar aprovados: "+error.message;
     console.error(error);
+  }
+}
+
+async function removerLevel(id,nome){
+  if(!confirm('Remover "'+nome+'" da lista?')) return;
+  try{
+    const {error}=await db.from("level_submissions")
+      .update({status:"rejected"})
+      .eq("id",id);
+    if(error) throw error;
+    await carregarAprovadosAdmin();
+  }catch(error){
+    alert("Erro ao remover level: "+error.message);
   }
 }
 
@@ -790,12 +876,95 @@ async function carregarRanking(){
 
     data.forEach((level,i)=>{
       const card=criarCard("#"+(i+1)+" — "+level.level_name,
-        "ID: "+level.level_id+" | Criador: "+level.creator_name);
+        "ID: "+level.level_id+" | Criador: "+level.creator_name+" | Pontos: "+pontosDoLevel(i+1));
+      const video=criarVideo(level.verification_video,level.level_name);
+      if(video) card.append(video);
       card.append(criarLink(level.verification_video,"Assistir verificação"));
       area.append(card);
     });
   }catch(error){
     area.textContent="Erro ao carregar ranking: "+error.message;
+    console.error(error);
+  }
+}
+
+// ESTADOS DO BRASIL
+const ESTADOS={AC:"Acre",AL:"Alagoas",AP:"Amapá",AM:"Amazonas",BA:"Bahia",CE:"Ceará",DF:"Distrito Federal",ES:"Espírito Santo",GO:"Goiás",MA:"Maranhão",MT:"Mato Grosso",MS:"Mato Grosso do Sul",MG:"Minas Gerais",PA:"Pará",PB:"Paraíba",PR:"Paraná",PE:"Pernambuco",PI:"Piauí",RJ:"Rio de Janeiro",RN:"Rio Grande do Norte",RS:"Rio Grande do Sul",RO:"Rondônia",RR:"Roraima",SC:"Santa Catarina",SP:"São Paulo",SE:"Sergipe",TO:"Tocantins"};
+(function(){
+  const sel=document.getElementById("estadoPerfil");
+  sel.append(new Option("Não informar",""));
+  Object.entries(ESTADOS).forEach(([uf,nome])=>sel.append(new Option(nome+" ("+uf+")",uf)));
+})();
+
+// PONTOS: 1º lugar = 100, cai 2 por posição, mínimo 10
+function pontosDoLevel(posicao){
+  return Math.max(10,102-posicao*2);
+}
+
+// RANKING DE JOGADORES
+async function carregarJogadores(){
+  show("jogadores");
+  const area=document.getElementById("listaJogadores");
+  if(!db){
+    area.textContent="Sem conexão com o banco de dados. Atualize a página.";
+    return;
+  }
+  area.textContent="Carregando...";
+  try{
+    const {data:levels,error:e1}=await db.from("level_submissions")
+      .select("level_id")
+      .eq("status","approved")
+      .order("position",{ascending:true,nullsFirst:false})
+      .order("created_at",{ascending:true});
+    if(e1) throw e1;
+
+    const pontos=new Map();
+    levels.forEach((l,i)=>{
+      const k=String(l.level_id).trim();
+      if(!pontos.has(k)) pontos.set(k,pontosDoLevel(i+1));
+    });
+
+    const {data:records,error:e2}=await db.from("player_records")
+      .select("user_id,level_id")
+      .eq("status","approved")
+      .eq("percentage",100);
+    if(e2) throw e2;
+
+    const jogadores=new Map();
+    records.forEach(r=>{
+      const k=String(r.level_id).trim();
+      if(!pontos.has(k)) return;
+      const j=jogadores.get(r.user_id)||{levels:new Set(),pontos:0};
+      if(!j.levels.has(k)){
+        j.levels.add(k);
+        j.pontos+=pontos.get(k);
+      }
+      jogadores.set(r.user_id,j);
+    });
+
+    area.replaceChildren();
+    if(!jogadores.size){
+      area.textContent="Nenhum record aprovado ainda.";
+      return;
+    }
+
+    const ids=[...jogadores.keys()];
+    const {data:perfis,error:e3}=await db.from("player_profiles")
+      .select("user_id,nickname,state")
+      .in("user_id",ids);
+    if(e3) throw e3;
+    const nomes=new Map(perfis.map(p=>[p.user_id,p]));
+
+    ids.map(id=>({...jogadores.get(id),perfil:nomes.get(id)}))
+      .sort((a,b)=>b.pontos-a.pontos||b.levels.size-a.levels.size)
+      .forEach((j,i)=>{
+        const nome=(j.perfil&&j.perfil.nickname)||"Jogador";
+        const uf=(j.perfil&&j.perfil.state)?" ("+j.perfil.state+")":"";
+        area.append(criarCard("#"+(i+1)+" — "+nome+uf,
+          "Pontos: "+j.pontos+" | Levels completados: "+j.levels.size));
+      });
+  }catch(error){
+    area.textContent="Erro ao carregar ranking de jogadores: "+error.message;
     console.error(error);
   }
 }
