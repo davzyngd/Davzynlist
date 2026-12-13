@@ -50,6 +50,9 @@ details ul{margin:8px 0 0;padding-left:20px;color:#cbd5e1}
 button.avatar{position:absolute;top:12px;right:12px;width:52px;height:52px;margin:0;padding:0;border-radius:50%;border:2px solid #f5d000;background:#334966;color:#f5d000;font-size:22px;overflow:hidden}
 button.avatar img,.avatarGrande img{width:100%;height:100%;object-fit:cover;display:block}
 .avatarGrande{width:110px;height:110px;border-radius:50%;border:3px solid #f5d000;background:#334966;color:#f5d000;font-size:44px;font-weight:bold;display:flex;align-items:center;justify-content:center;margin:10px auto;overflow:hidden}
+.zona{max-width:550px;margin:26px auto 4px;padding:8px 0;border-bottom:2px solid #f5d000;text-align:left}
+.zona.legacy{color:#aebbd0;border-color:#52647d}
+.level.legacy{opacity:.8;border-left-color:#52647d}
 </style>
 </head>
 <body>
@@ -209,7 +212,7 @@ button.avatar img,.avatarGrande img{width:100%;height:100%;object-fit:cover;disp
 
 <section id="jogadores" class="panel">
 <h2>Ranking de Jogadores</h2>
-<p class="small">Pontos por level completado (100%), conforme a posição do level na lista.</p>
+<p class="small">Completar (100%) um level da Main List (#1–75) ou da Extended List (#76–150) dá pontos conforme a posição. Levels Legacy (#151+) não dão pontos.</p>
 <input id="buscaJogadores" type="search" placeholder="Pesquisar jogador ou level..." autocomplete="off">
 <p id="avisoBuscaJogadores" class="small" style="display:none">Nenhum resultado encontrado.</p>
 <div id="listaJogadores"></div>
@@ -819,7 +822,7 @@ async function carregarAprovadosAdmin(){
 
     data.forEach((level,i)=>{
       const card=criarCard("#"+(i+1)+" — "+level.level_name,
-        "ID: "+level.level_id+" | Criador: "+level.creator_name);
+        "ID: "+level.level_id+" | Criador: "+level.creator_name+" | Lista: "+nomeZona(zonaDoLevel(i+1)));
       const campo=document.createElement("input");
       campo.type="number";
       campo.min="1";
@@ -956,9 +959,20 @@ async function carregarRanking(){
       console.error(e);
     }
 
+    let zonaAtual=null;
     data.forEach((level,i)=>{
-      const card=criarCard("#"+(i+1)+" — "+level.level_name,
-        "ID: "+level.level_id+" | Criador: "+level.creator_name+" | Pontos: "+pontosDoLevel(i+1));
+      const pos=i+1;
+      const zona=zonaDoLevel(pos);
+      if(zona!==zonaAtual){
+        zonaAtual=zona;
+        const cab=document.createElement("h3");
+        cab.className="zona"+(zona==="legacy"?" legacy":"");
+        cab.textContent=rotuloZona(zona);
+        area.append(cab);
+      }
+      const card=criarCard("#"+pos+" — "+level.level_name,
+        "ID: "+level.level_id+" | Criador: "+level.creator_name+" | "+textoPontos(pos));
+      if(zona==="legacy") card.classList.add("legacy");
       const video=criarVideo(level.verification_video,level.level_name);
       if(video) card.append(video);
       card.append(criarLink(level.verification_video,"Assistir verificação"));
@@ -1015,6 +1029,15 @@ function aplicarBusca(idCampo,idLista,idAviso){
     c.style.display=ok?"":"none";
     if(ok) achou++;
   });
+  let cab=null,visivel=false;
+  [...document.getElementById(idLista).children].forEach(el=>{
+    if(el.classList.contains("zona")){
+      if(cab) cab.style.display=visivel?"":"none";
+      cab=el;
+      visivel=false;
+    }else if(el.style.display!=="none") visivel=true;
+  });
+  if(cab) cab.style.display=visivel?"":"none";
   document.getElementById(idAviso).style.display=(termo&&cards.length&&!achou)?"block":"none";
 }
 
@@ -1112,9 +1135,29 @@ const ESTADOS={AC:"Acre",AL:"Alagoas",AP:"Amapá",AM:"Amazonas",BA:"Bahia",CE:"C
   Object.entries(ESTADOS).forEach(([uf,nome])=>sel.append(new Option(nome+" ("+uf+")",uf)));
 })();
 
-// PONTOS: 1º lugar = 100, cai 2 por posição, mínimo 10
-function pontosDoLevel(posicao){
-  return Math.max(10,102-posicao*2);
+// PONTOS (baseado na fórmula da Pointercrate): 1º = 250, 150º = 10, acima de 150 = 0
+function pontosDoLevel(d){
+  if(!Number.isInteger(d)||d<1||d>150) return 0;
+  let v;
+  if(d<=20) v=(250-100.39)*Math.pow(1.168,1-d)+100.39;
+  else if(d<=35) v=(250-83.389)*Math.pow(1.0099685,2-d)-31.152;
+  else if(d<=55) v=212.61*Math.pow(1.036,1-d)+25.071;
+  else v=56.191*Math.pow(2,((54.147-(d+3.2))*Math.log(50))/99)+6.273;
+  return Math.round(v*100)/100;
+}
+
+// LISTAS: 1–75 Main, 76–150 Extended, 151+ Legacy (sem pontos)
+function zonaDoLevel(pos){
+  return pos<=75?"main":pos<=150?"extended":"legacy";
+}
+function nomeZona(zona){
+  return zona==="main"?"Main":zona==="extended"?"Extended":"Legacy";
+}
+function rotuloZona(zona){
+  return zona==="main"?"Main List (#1–75)":zona==="extended"?"Extended List (#76–150)":"Legacy List (#151+) — sem pontos";
+}
+function textoPontos(pos){
+  return pos>150?"Sem pontos (Legacy)":"Pontos: "+pontosDoLevel(pos);
 }
 
 // RANKING DE JOGADORES
@@ -1174,13 +1217,16 @@ async function carregarJogadores(){
     const perfis=await buscarPerfis(ids,"user_id,nickname,state,avatar");
     const nomes=new Map(perfis.map(p=>[p.user_id,p]));
 
-    ids.map(id=>({...jogadores.get(id),perfil:nomes.get(id)}))
+    ids.map(id=>{
+      const j=jogadores.get(id);
+      return {...j,pontos:Math.round(j.pontos*100)/100,perfil:nomes.get(id)};
+    })
       .sort((a,b)=>b.pontos-a.pontos||b.levels.size-a.levels.size)
       .forEach((j,i)=>{
         const nome=(j.perfil&&j.perfil.nickname)||"Jogador";
         const uf=(j.perfil&&j.perfil.state)?" ("+j.perfil.state+")":"";
         const lista=[...j.levels].map(k=>infoLevel.get(k)).sort((a,b)=>a.pos-b.pos);
-        const itens=lista.map(l=>"#"+l.pos+" — "+l.nome+" (+"+l.pts+" pts)");
+        const itens=lista.map(l=>"#"+l.pos+" — "+l.nome+(l.pos>150?" (Legacy, sem pontos)":" (+"+l.pts+" pts)"));
         const hardest=lista.length?"#"+lista[0].pos+" — "+lista[0].nome:"—";
         const perfil={nome,uf:(j.perfil&&j.perfil.state)||"",
           avatar:j.perfil&&j.perfil.avatar,pontos:j.pontos,hardest,itens};
