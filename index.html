@@ -169,6 +169,10 @@ hr{border:0;border-top:1px solid #52647d;margin:22px 0}
 <hr>
 <h3>Records aguardando análise</h3>
 <div id="recordsPendentes"></div>
+<hr>
+<h3>Levels aprovados (posição no ranking)</h3>
+<p class="small">Digite a nova posição (1 = mais difícil) e toque em Mover.</p>
+<div id="levelsAdmin"></div>
 <button class="blue" data-action="sair">Sair</button>
 </section>
 
@@ -290,8 +294,7 @@ async function verificarSessao(){
 
     if(isAdmin(usuarioAtual)){
       show("admin");
-      await carregarEnvios();
-      await carregarRecordsPendentes();
+      await carregarAdmin();
     }else{
       await abrirPerfil();
     }
@@ -399,8 +402,7 @@ document.getElementById("adminForm").addEventListener("submit",async e=>{
 
     usuarioAtual=data.user;
     show("admin");
-    await carregarEnvios();
-    await carregarRecordsPendentes();
+    await carregarAdmin();
   }catch(error){
     mensagem("mensagemAdmin","Erro: "+error.message);
   }
@@ -641,6 +643,7 @@ async function alterarStatus(id,status){
       .eq("id",id);
     if(error) throw error;
     await carregarEnvios();
+    await carregarAprovadosAdmin();
   }catch(error){
     alert("Erro ao atualizar level: "+error.message);
   }
@@ -692,7 +695,77 @@ async function alterarStatusRecord(id,status){
   }
 }
 
-// RANKING PÚBLICO (levels aprovados, em ordem de aprovação por enquanto)
+async function carregarAdmin(){
+  await carregarEnvios();
+  await carregarRecordsPendentes();
+  await carregarAprovadosAdmin();
+}
+
+// ADMIN: POSIÇÃO DOS LEVELS APROVADOS
+async function carregarAprovadosAdmin(){
+  const area=document.getElementById("levelsAdmin");
+  area.textContent="Carregando...";
+  try{
+    const {data,error}=await db.from("level_submissions")
+      .select("id,level_name,level_id,creator_name")
+      .eq("status","approved")
+      .order("position",{ascending:true,nullsFirst:false})
+      .order("created_at",{ascending:true});
+    if(error) throw error;
+
+    area.replaceChildren();
+    if(!data.length){
+      area.textContent="Nenhum level aprovado ainda.";
+      return;
+    }
+
+    data.forEach((level,i)=>{
+      const card=criarCard("#"+(i+1)+" — "+level.level_name,
+        "ID: "+level.level_id+" | Criador: "+level.creator_name);
+      const campo=document.createElement("input");
+      campo.type="number";
+      campo.min="1";
+      campo.max=String(data.length);
+      campo.value=String(i+1);
+      card.append(campo,criarBotao("Mover para esta posição","yellow",
+        ()=>moverLevel(level.id,Number(campo.value))));
+      area.append(card);
+    });
+  }catch(error){
+    area.textContent="Erro ao carregar aprovados: "+error.message;
+    console.error(error);
+  }
+}
+
+async function moverLevel(id,novaPosicao){
+  if(!Number.isInteger(novaPosicao)||novaPosicao<1){
+    alert("Digite uma posição válida (1 ou mais).");
+    return;
+  }
+  try{
+    const {data,error}=await db.from("level_submissions")
+      .select("id")
+      .eq("status","approved")
+      .order("position",{ascending:true,nullsFirst:false})
+      .order("created_at",{ascending:true});
+    if(error) throw error;
+
+    const ids=data.map(l=>l.id).filter(x=>x!==id);
+    const pos=Math.min(novaPosicao,ids.length+1);
+    ids.splice(pos-1,0,id);
+
+    const resultados=await Promise.all(ids.map((x,i)=>
+      db.from("level_submissions").update({position:i+1}).eq("id",x)));
+    const falha=resultados.find(r=>r.error);
+    if(falha) throw falha.error;
+
+    await carregarAprovadosAdmin();
+  }catch(error){
+    alert("Erro ao mover level: "+error.message);
+  }
+}
+
+// RANKING PÚBLICO (ordenado pela posição definida no Admin Panel)
 async function carregarRanking(){
   show("ranking");
   const area=document.getElementById("levelsAprovados");
@@ -705,6 +778,7 @@ async function carregarRanking(){
     const {data,error}=await db.from("level_submissions")
       .select("level_name,level_id,creator_name,verification_video,created_at")
       .eq("status","approved")
+      .order("position",{ascending:true,nullsFirst:false})
       .order("created_at",{ascending:true});
     if(error) throw error;
 
