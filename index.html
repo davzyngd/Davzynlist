@@ -73,6 +73,13 @@ button.aba.ativa{background:#f5d000;color:#111}
 .resultados>p{padding:10px 12px;margin:0}
 button.opcaoLevel{display:block;width:100%;margin:0;border-radius:0;background:transparent;color:#fff;text-align:left;font-weight:normal;padding:10px 12px;border-bottom:1px solid #334966}
 button.opcaoLevel.escolhida{background:#223552;color:#f5d000;font-weight:bold}
+.victors{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+button.victor{width:auto;margin:0;padding:7px 12px;border-radius:999px;background:#223552;border:1px solid #52647d;color:#fff;font-size:13px;font-weight:normal}
+button.victor.ativa{background:#f5d000;color:#111;border-color:#f5d000;font-weight:bold}
+.victorVideo{margin-top:10px}
+.levelsVideo{margin-top:8px}
+button.itemLevel{display:block;width:100%;margin:6px 0 0;padding:9px 12px;text-align:left;background:#223552;border:1px solid #52647d;color:#fff;font-weight:normal;font-size:13px;border-radius:8px}
+button.itemLevel.ativa{background:#f5d000;color:#111;border-color:#f5d000;font-weight:bold}
 </style>
 </head>
 <body>
@@ -152,6 +159,12 @@ button.opcaoLevel.escolhida{background:#223552;color:#f5d000;font-weight:bold}
 <label>Level escolhido</label>
 <input id="recordNome" maxlength="100" readonly placeholder="Escolha um level acima">
 <input id="recordId" maxlength="30" readonly placeholder="ID do level">
+<label>Plataforma</label>
+<select id="recordPlataforma" required>
+<option value="">Escolha...</option>
+<option value="pc">PC</option>
+<option value="mobile">Mobile</option>
+</select>
 <label>Porcentagem alcançada</label>
 <input id="recordPorcentagem" type="number" min="1" max="100" value="100" required>
 <label>Link do vídeo</label>
@@ -352,9 +365,12 @@ function criarCard(titulo,detalhes){
 
 function criarLink(url,texto){
   const a=document.createElement("a");
-  a.href=url;
-  a.target="_blank";
-  a.rel="noopener noreferrer";
+  const limpa=String(url||"").trim();
+  if(/^https?:[/][/]/i.test(limpa)){
+    a.href=limpa;
+    a.target="_blank";
+    a.rel="noopener noreferrer";
+  }
   a.textContent=texto;
   return a;
 }
@@ -634,6 +650,7 @@ document.getElementById("recordForm").addEventListener("submit",async e=>{
       level_name:document.getElementById("recordNome").value.trim(),
       level_id:document.getElementById("recordId").value.trim(),
       percentage,
+      platform:document.getElementById("recordPlataforma").value,
       proof_video:document.getElementById("recordVideo").value.trim(),
       status:"pending"
     });
@@ -663,7 +680,7 @@ async function carregarMeusRecords(){
     }
 
     const {data,error}=await db.from("player_records")
-      .select("id,level_name,level_id,percentage,proof_video,status,created_at,rejection_reason")
+      .select("id,level_name,level_id,percentage,proof_video,status,created_at,rejection_reason,platform")
       .eq("user_id",user.id)
       .order("created_at",{ascending:false});
     if(error) throw error;
@@ -677,7 +694,7 @@ async function carregarMeusRecords(){
     const nomes={pending:"Pendente",approved:"Aprovado",rejected:"Recusado"};
     data.forEach(record=>{
       const card=criarCard(record.level_name,
-        "ID: "+record.level_id+" | Record: "+record.percentage+"%");
+        "ID: "+record.level_id+" | Record: "+record.percentage+"%"+(record.platform?" | "+rotuloPlataforma(record.platform):""));
       const status=document.createElement("p");
       status.className="status";
       status.textContent="Status: "+(nomes[record.status]||record.status);
@@ -876,7 +893,7 @@ async function carregarRecordsPendentes(){
   area.textContent="Carregando...";
   try{
     const {data,error}=await db.from("player_records")
-      .select("id,user_id,level_name,level_id,percentage,proof_video,created_at")
+      .select("id,user_id,level_name,level_id,percentage,proof_video,created_at,platform")
       .eq("status","pending")
       .order("created_at",{ascending:true});
     if(error) throw error;
@@ -894,7 +911,7 @@ async function carregarRecordsPendentes(){
 
     data.forEach(record=>{
       const card=criarCard(record.level_name,
-        "ID: "+record.level_id+" | Record: "+record.percentage+"% | Jogador: "+(nomes.get(record.user_id)||record.user_id.slice(0,8)));
+        "ID: "+record.level_id+" | Record: "+record.percentage+"% | Jogador: "+(nomes.get(record.user_id)||record.user_id.slice(0,8))+(record.platform?" | "+rotuloPlataforma(record.platform):""));
       card.append(
         criarLink(record.proof_video,"Assistir comprovação"),
         document.createElement("br"),
@@ -1054,7 +1071,7 @@ function criarDetalhes(titulo,itens,vazio){
 // records aprovados com 100% e os perfis dos jogadores
 async function buscarVictors(){
   const records=await buscarTudo(()=>db.from("player_records")
-    .select("user_id,level_id")
+    .select("user_id,level_id,proof_video,platform")
     .eq("status","approved")
     .eq("percentage",100)
     .order("id",{ascending:true}));
@@ -1098,8 +1115,8 @@ async function carregarRanking(tipo){
       nomesVictors=v.nomes;
       v.records.forEach(r=>{
         const k=String(r.level_id).trim();
-        if(!victors.has(k)) victors.set(k,new Set());
-        victors.get(k).add(r.user_id);
+        if(!victors.has(k)) victors.set(k,new Map());
+        victors.get(k).set(r.user_id,{video:r.proof_video,plataforma:r.platform});
       });
     }catch(e){
       console.error(e);
@@ -1137,11 +1154,11 @@ async function carregarRanking(tipo){
       if(video) card.append(video);
       card.append(criarLink(level.verification_video,"Assistir verificação"),
         document.createElement("br"),copiar);
-      const vs=[...(victors.get(String(level.level_id).trim())||[])]
-        .map(id=>rotuloJogador(nomesVictors.get(id)))
-        .sort((a,b)=>a.localeCompare(b));
-      card.append(criarDetalhes("Victors ("+vs.length+")",vs,"Ninguém completou ainda."));
-      card.dataset.busca=normalizar(level.level_name+" "+level.creator_name+" "+level.level_id+" "+vs.join(" "));
+      const vs=[...(victors.get(String(level.level_id).trim())||new Map()).entries()]
+        .map(([id,r])=>({nome:rotuloJogador(nomesVictors.get(id)),plat:rotuloPlataforma(r.plataforma),video:r.video}))
+        .sort((a,b)=>a.nome.localeCompare(b.nome));
+      card.append(criarVictors(vs,level.level_name));
+      card.dataset.busca=normalizar(level.level_name+" "+level.creator_name+" "+level.level_id+" "+vs.map(v=>v.nome).join(" "));
       area.append(card);
     });
   }catch(error){
@@ -1244,13 +1261,13 @@ function abrirPerfilPublico(p){
   foto.className="avatarGrande";
   foto.append(criarFoto(p.avatar,p.nome));
   const titulo=document.createElement("h2");
-  titulo.textContent=p.nome+(p.uf?" ("+p.uf+")":"");
+  titulo.textContent=p.nome+(p.uf?" ("+p.uf+")":"")+(p.plat?" · "+p.plat:"");
   const info=document.createElement("p");
   info.textContent="Pontos: "+fmt(p.pontos)+" | Levels verificados: "+p.itens.length;
   const hard=document.createElement("p");
   hard.className="status";
   hard.textContent="Hardest: "+p.hardest;
-  const lista=criarDetalhes("Levels verificados ("+p.itens.length+")",p.itens,"");
+  const lista=criarLevelsVideo("Levels verificados ("+p.itens.length+")",p.itens,p.nome);
   lista.open=true;
   area.replaceChildren(foto,titulo,info,hard,lista);
   show("perfilPublico");
@@ -1453,7 +1470,7 @@ async function abrirResumoPerfil(){
       if(!info.has(k)) info.set(k,{nome:l.level_name,pos:l.pos,cat:l.cat});
     });
     const records=await buscarTudo(()=>db.from("player_records")
-      .select("level_id")
+      .select("level_id,proof_video")
       .eq("user_id",userSino.id)
       .eq("status","approved")
       .eq("percentage",100)
@@ -1461,7 +1478,7 @@ async function abrirResumoPerfil(){
     const feitos=new Map();
     records.forEach(r=>{
       const k=String(r.level_id).trim();
-      if(info.has(k)&&!feitos.has(k)) feitos.set(k,info.get(k));
+      if(info.has(k)&&!feitos.has(k)) feitos.set(k,{...info.get(k),video:r.proof_video});
     });
     const lista=[...feitos.values()].sort((a,b)=>pontosDoLevel(b.pos)-pontosDoLevel(a.pos)||a.pos-b.pos);
     const pontos=Math.round(lista.reduce((t,l)=>t+pontosDoLevel(l.pos),0)*100)/100;
@@ -1485,8 +1502,8 @@ async function abrirResumoPerfil(){
       lista.slice(0,3).forEach((l,i)=>hard.append(criarCard("#"+l.pos+" — "+l.nome+" ["+nomeTipo(l.cat)+"]",
         (i===0?"Hardest · ":"")+textoPontos(l.pos))));
     }
-    const itens=lista.map(l=>"#"+l.pos+" — "+l.nome+" ["+nomeTipo(l.cat)+"]"+(l.pos>150?" (Legacy, sem pontos)":" (+"+fmt(pontosDoLevel(l.pos))+" pts)"));
-    const det=criarDetalhes("Levels completados ("+itens.length+")",itens,"Nenhum level completado ainda.");
+    const itens=lista.map(l=>({nome:l.nome,video:l.video,texto:"#"+l.pos+" — "+l.nome+" ["+nomeTipo(l.cat)+"]"+(l.pos>150?" (Legacy, sem pontos)":" (+"+fmt(pontosDoLevel(l.pos))+" pts)")}));
+    const det=criarLevelsVideo("Levels completados ("+itens.length+")",itens,perfilAtual.nickname);
     det.open=true;
     lev.replaceChildren(det);
   }catch(error){
@@ -1505,6 +1522,115 @@ const ESTADOS={AC:"Acre",AL:"Alagoas",AP:"Amapá",AM:"Amazonas",BA:"Bahia",CE:"C
   sel.append(new Option("Não informar",""));
   Object.entries(ESTADOS).forEach(([uf,nome])=>sel.append(new Option(nome+" ("+uf+")",uf)));
 })();
+
+// LEVELS COMPLETADOS: ao tocar em um level aparece o vídeo da completion
+function criarLevelsVideo(titulo,itens,jogador){
+  const det=document.createElement("details");
+  const sum=document.createElement("summary");
+  sum.textContent=titulo;
+  det.append(sum);
+  if(!itens.length){
+    const p=document.createElement("p");
+    p.className="small";
+    p.textContent="Nenhum level completado ainda.";
+    det.append(p);
+    return det;
+  }
+  const dica=document.createElement("p");
+  dica.className="small";
+  dica.textContent="Toque em um level para ver o vídeo da completion.";
+  const lista=document.createElement("div");
+  lista.className="levelsVideo";
+  const painel=document.createElement("div");
+  painel.className="victorVideo";
+  let aberto=null;
+  itens.forEach(it=>{
+    const b=document.createElement("button");
+    b.type="button";
+    b.className="itemLevel";
+    b.textContent=it.texto;
+    b.addEventListener("click",()=>{
+      lista.querySelectorAll(".itemLevel").forEach(x=>x.classList.remove("ativa"));
+      if(aberto===it){
+        aberto=null;
+        painel.replaceChildren();
+        painel.remove();
+        return;
+      }
+      aberto=it;
+      b.classList.add("ativa");
+      const quem=document.createElement("p");
+      quem.className="status";
+      quem.textContent=jogador+" completando "+it.nome;
+      painel.replaceChildren(quem);
+      const video=criarVideo(it.video,jogador+" em "+it.nome);
+      if(video) painel.append(video);
+      painel.append(criarLink(it.video,"Abrir vídeo em outra aba"));
+      b.after(painel);
+      painel.scrollIntoView({block:"nearest",behavior:"smooth"});
+    });
+    lista.append(b);
+  });
+  det.append(dica,lista);
+  return det;
+}
+
+// PLATAFORMA (PC ou Mobile)
+function rotuloPlataforma(p){
+  return p==="mobile"?"📱 Mobile":p==="pc"?"💻 PC":"";
+}
+function rotuloPlataformas(set){
+  return ["pc","mobile"].filter(p=>set&&set.has(p)).map(rotuloPlataforma).join(" ");
+}
+
+// VICTORS: ao tocar no nome aparece o vídeo dele completando o level
+function criarVictors(vs,titulo){
+  const det=document.createElement("details");
+  const sum=document.createElement("summary");
+  sum.textContent="Victors ("+vs.length+")";
+  det.append(sum);
+  if(!vs.length){
+    const p=document.createElement("p");
+    p.className="small";
+    p.textContent="Ninguém completou ainda.";
+    det.append(p);
+    return det;
+  }
+  const dica=document.createElement("p");
+  dica.className="small";
+  dica.textContent="Toque em um victor para ver o vídeo dele.";
+  const lista=document.createElement("div");
+  lista.className="victors";
+  const painel=document.createElement("div");
+  painel.className="victorVideo";
+  let aberto=null;
+  vs.forEach(v=>{
+    const b=document.createElement("button");
+    b.type="button";
+    b.className="victor";
+    b.textContent=v.nome+(v.plat?" · "+v.plat:"");
+    b.addEventListener("click",()=>{
+      lista.querySelectorAll(".victor").forEach(x=>x.classList.remove("ativa"));
+      if(aberto===v){
+        aberto=null;
+        painel.replaceChildren();
+        return;
+      }
+      aberto=v;
+      b.classList.add("ativa");
+      const quem=document.createElement("p");
+      quem.className="status";
+      quem.textContent=v.nome+" completando "+titulo;
+      painel.replaceChildren(quem);
+      const video=criarVideo(v.video,v.nome+" em "+titulo);
+      if(video) painel.append(video);
+      painel.append(criarLink(v.video,"Abrir vídeo em outra aba"));
+    });
+    lista.append(b);
+  });
+  det.append(dica,lista,painel);
+  return det;
+}
 
 // TIPOS DE LEVEL: cada tipo tem a sua própria lista
 const TIPOS={classic:"Classic",spam:"Spam",platformer:"Plataforma",challenge:"Challenge"};
@@ -1685,7 +1811,7 @@ async function carregarJogadores(){
     });
 
     const records=await buscarTudo(()=>db.from("player_records")
-      .select("user_id,level_id")
+      .select("user_id,level_id,platform,proof_video")
       .eq("status","approved")
       .eq("percentage",100)
       .order("id",{ascending:true}));
@@ -1694,9 +1820,11 @@ async function carregarJogadores(){
     records.forEach(r=>{
       const k=String(r.level_id).trim();
       if(!pontos.has(k)) return;
-      const j=jogadores.get(r.user_id)||{levels:new Set(),pontos:0};
+      const j=jogadores.get(r.user_id)||{levels:new Set(),plataformas:new Set(),videos:new Map(),pontos:0};
+      if(r.platform) j.plataformas.add(r.platform);
       if(!j.levels.has(k)){
         j.levels.add(k);
+        j.videos.set(k,r.proof_video);
         j.pontos+=pontos.get(k);
       }
       jogadores.set(r.user_id,j);
@@ -1720,17 +1848,18 @@ async function carregarJogadores(){
       .forEach((j,i)=>{
         const nome=(j.perfil&&j.perfil.nickname)||"Jogador";
         const uf=(j.perfil&&j.perfil.state)?" ("+j.perfil.state+")":"";
-        const lista=[...j.levels].map(k=>infoLevel.get(k)).sort((a,b)=>b.pts-a.pts||a.pos-b.pos);
-        const itens=lista.map(l=>"#"+l.pos+" — "+l.nome+" ["+nomeTipo(l.cat)+"]"+(l.pos>150?" (Legacy, sem pontos)":" (+"+fmt(l.pts)+" pts)"));
+        const plat=rotuloPlataformas(j.plataformas);
+        const lista=[...j.levels].map(k=>({...infoLevel.get(k),video:j.videos.get(k)})).sort((a,b)=>b.pts-a.pts||a.pos-b.pos);
+        const itens=lista.map(l=>({nome:l.nome,video:l.video,texto:"#"+l.pos+" — "+l.nome+" ["+nomeTipo(l.cat)+"]"+(l.pos>150?" (Legacy, sem pontos)":" (+"+fmt(l.pts)+" pts)")}));
         const hardest=lista.length?"#"+lista[0].pos+" — "+lista[0].nome+" ["+nomeTipo(lista[0].cat)+"]":"—";
         const perfil={nome,uf:(j.perfil&&j.perfil.state)||"",
-          avatar:j.perfil&&j.perfil.avatar,pontos:j.pontos,hardest,itens};
-        const card=criarCard((["🥇","🥈","🥉"][i]||"#"+(i+1))+" — "+nome+uf,
+          avatar:j.perfil&&j.perfil.avatar,pontos:j.pontos,hardest,itens,plat};
+        const card=criarCard((["🥇","🥈","🥉"][i]||"#"+(i+1))+" — "+nome+uf+(plat?" · "+plat:""),
           "Pontos: "+fmt(j.pontos)+" | Levels verificados: "+lista.length+" | Hardest: "+hardest);
         card.classList.add("jogador");
         card.dataset.busca=normalizar(nome+" "+uf+" "+lista.map(l=>l.nome).join(" "));
         card.append(criarAvatar(perfil),
-          criarDetalhes("Ver levels verificados ("+itens.length+")",itens,""));
+          criarLevelsVideo("Ver levels verificados ("+itens.length+")",itens,nome));
         area.append(card);
       });
   }catch(error){
