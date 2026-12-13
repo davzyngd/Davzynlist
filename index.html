@@ -105,6 +105,7 @@ hr{border:0;border-top:1px solid #52647d;margin:22px 0}
 <hr>
 <h2>Meus Records</h2>
 <div id="meusRecords">Entre na sua conta para ver seus records.</div>
+<button class="blue" data-screen="inicio">Voltar</button>
 <button class="blue" data-action="sair">Sair da conta</button>
 </section>
 
@@ -205,6 +206,10 @@ function show(id){
 document.addEventListener("click",async e=>{
   const botao=e.target.closest("button");
   if(!botao) return;
+  if(botao.dataset.screen==="login" && usuarioAtual && !isAdmin(usuarioAtual)){
+    await abrirPerfil();
+    return;
+  }
   if(botao.dataset.screen) show(botao.dataset.screen);
   if(botao.dataset.action==="ranking") await carregarRanking();
   if(botao.dataset.action==="sair") await sair();
