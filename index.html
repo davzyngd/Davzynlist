@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -190,37 +189,25 @@ const ADMIN_UID="d793a48a-b047-4390-9240-b0c43c301aff";
 
 let db=null;
 let usuarioAtual=null;
+let emRecuperacao=location.hash.includes("type=recovery");
 
 // NAVEGAÇÃO: funciona mesmo se o Supabase estiver indisponível.
 function show(id){
-  document.querySelectorAll(".panel").forEach(p=>{
-    p.style.display="none";
-  });
-
-  if(id==="inicio" || !id){
-    document.getElementById("inicio").style.display="block";
-    return;
+  document.querySelectorAll(".panel").forEach(p=>p.style.display="none");
+  const inicio=document.getElementById("inicio");
+  inicio.style.display=(id==="inicio"||!id)?"block":"none";
+  if(id && id!=="inicio"){
+    const tela=document.getElementById(id);
+    if(tela) tela.style.display="block";
   }
-
-  const tela=document.getElementById(id);
-  if(tela) tela.style.display="block";
 }
 
 document.addEventListener("click",async e=>{
   const botao=e.target.closest("button");
   if(!botao) return;
-
-  if(botao.dataset.screen){
-    show(botao.dataset.screen);
-  }
-
-  if(botao.dataset.action==="ranking"){
-    await carregarRanking();
-  }
-
-  if(botao.dataset.action==="sair"){
-    await sair();
-  }
+  if(botao.dataset.screen) show(botao.dataset.screen);
+  if(botao.dataset.action==="ranking") await carregarRanking();
+  if(botao.dataset.action==="sair") await sair();
 });
 
 function mensagem(id,texto){
@@ -243,13 +230,10 @@ function isAdmin(user){
 function criarCard(titulo,detalhes){
   const card=document.createElement("div");
   card.className="level";
-
   const h=document.createElement("h3");
   h.textContent=titulo;
-
   const p=document.createElement("p");
   p.textContent=detalhes;
-
   card.append(h,p);
   return card;
 }
@@ -263,20 +247,20 @@ function criarLink(url,texto){
   return a;
 }
 
+function criarBotao(texto,classe,acao){
+  const b=document.createElement("button");
+  b.className=classe;
+  b.textContent=texto;
+  b.addEventListener("click",acao);
+  return b;
+}
+
 // INICIALIZAÇÃO DO SUPABASE
 try{
-  if(!window.supabase){
-    throw new Error("Biblioteca do Supabase não carregou.");
-  }
-
+  if(!window.supabase) throw new Error("Biblioteca do Supabase não carregou.");
   db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{
-    auth:{
-      autoRefreshToken:true,
-      persistSession:true,
-      detectSessionInUrl:true
-    }
+    auth:{autoRefreshToken:true,persistSession:true,detectSessionInUrl:true}
   });
-
   document.getElementById("avisoConexao").textContent="Sistema carregado.";
 }catch(error){
   console.error("Falha ao iniciar Supabase:",error);
@@ -287,15 +271,17 @@ try{
 // AUTENTICAÇÃO
 async function verificarSessao(){
   if(!db) return;
-
   try{
     const {data,error}=await db.auth.getSession();
     if(error) throw error;
-
     const session=data.session;
     if(!session) return;
-
     usuarioAtual=session.user;
+
+    if(emRecuperacao){
+      show("recuperar");
+      return;
+    }
 
     if(isAdmin(usuarioAtual)){
       show("admin");
@@ -312,21 +298,31 @@ async function verificarSessao(){
 }
 
 if(db){
-  db.auth.onAuthStateChange((event,session)=>{
+  db.auth.onAuthStateChange((event)=>{
     if(event==="PASSWORD_RECOVERY"){
+      emRecuperacao=true;
       show("recuperar");
     }
   });
   verificarSessao();
 }
 
+async function sair(){
+  try{
+    if(db) await db.auth.signOut();
+  }catch(error){
+    console.error(error);
+  }
+  usuarioAtual=null;
+  emRecuperacao=false;
+  show("inicio");
+}
+
 // CADASTRO
 document.getElementById("cadastroForm").addEventListener("submit",async e=>{
   e.preventDefault();
   if(!exigirSupabase()) return;
-
   mensagem("mensagemCadastro","Criando conta...");
-
   try{
     const nickname=document.getElementById("novoNickname").value.trim();
     const email=document.getElementById("novoEmail").value.trim();
@@ -335,12 +331,8 @@ document.getElementById("cadastroForm").addEventListener("submit",async e=>{
     const {data,error}=await db.auth.signUp({
       email,
       password,
-      options:{
-        data:{nickname},
-        emailRedirectTo:location.origin+location.pathname
-      }
+      options:{data:{nickname},emailRedirectTo:location.origin+location.pathname}
     });
-
     if(error) throw error;
 
     e.target.reset();
@@ -361,15 +353,12 @@ document.getElementById("cadastroForm").addEventListener("submit",async e=>{
 document.getElementById("loginForm").addEventListener("submit",async e=>{
   e.preventDefault();
   if(!exigirSupabase()) return;
-
   mensagem("mensagemPlayerLogin","Entrando...");
-
   try{
     const {data,error}=await db.auth.signInWithPassword({
       email:document.getElementById("emailPlayer").value.trim(),
       password:document.getElementById("senhaPlayer").value
     });
-
     if(error) throw error;
 
     if(isAdmin(data.user)){
@@ -389,15 +378,12 @@ document.getElementById("loginForm").addEventListener("submit",async e=>{
 document.getElementById("adminForm").addEventListener("submit",async e=>{
   e.preventDefault();
   if(!exigirSupabase()) return;
-
   mensagem("mensagemAdmin","Entrando...");
-
   try{
     const {data,error}=await db.auth.signInWithPassword({
       email:document.getElementById("adminEmail").value.trim(),
       password:document.getElementById("adminSenha").value
     });
-
     if(error) throw error;
 
     if(!isAdmin(data.user)){
@@ -418,7 +404,6 @@ document.getElementById("adminForm").addEventListener("submit",async e=>{
 // PERFIL
 async function abrirPerfil(){
   if(!exigirSupabase()) return;
-
   try{
     const {data:{user},error:userError}=await db.auth.getUser();
     if(userError) throw userError;
@@ -426,14 +411,12 @@ async function abrirPerfil(){
       show("login");
       return;
     }
-
     usuarioAtual=user;
 
     const {data,error}=await db.from("player_profiles")
       .select("nickname")
       .eq("user_id",user.id)
       .single();
-
     if(error) throw error;
 
     document.getElementById("nicknameAtual").textContent=data.nickname;
@@ -444,6 +427,7 @@ async function abrirPerfil(){
     await carregarMeusRecords();
   }catch(error){
     console.error(error);
+    show("login");
     mensagem("mensagemPlayerLogin","Erro ao carregar perfil: "+error.message);
   }
 }
@@ -452,20 +436,16 @@ async function abrirPerfil(){
 document.getElementById("nicknameForm").addEventListener("submit",async e=>{
   e.preventDefault();
   if(!exigirSupabase()) return;
-
   mensagem("mensagemPerfil","Salvando...");
-
   try{
     const {data:{user},error:userError}=await db.auth.getUser();
     if(userError) throw userError;
     if(!user) throw new Error("Entre novamente na sua conta.");
 
     const nickname=document.getElementById("nicknameEditado").value.trim();
-
     const {error}=await db.from("player_profiles")
       .update({nickname})
       .eq("user_id",user.id);
-
     if(error) throw error;
 
     document.getElementById("nicknameAtual").textContent=nickname;
@@ -479,9 +459,7 @@ document.getElementById("nicknameForm").addEventListener("submit",async e=>{
 document.getElementById("recordForm").addEventListener("submit",async e=>{
   e.preventDefault();
   if(!exigirSupabase()) return;
-
   mensagem("mensagemRecord","Enviando record...");
-
   try{
     const {data:{user},error:userError}=await db.auth.getUser();
     if(userError) throw userError;
@@ -500,7 +478,6 @@ document.getElementById("recordForm").addEventListener("submit",async e=>{
       proof_video:document.getElementById("recordVideo").value.trim(),
       status:"pending"
     });
-
     if(error) throw error;
 
     mensagem("mensagemRecord","Record enviado! Aguarde a análise.");
@@ -516,7 +493,6 @@ document.getElementById("recordForm").addEventListener("submit",async e=>{
 async function carregarMeusRecords(){
   const area=document.getElementById("meusRecords");
   area.textContent="Carregando...";
-
   try{
     const {data:{user},error:userError}=await db.auth.getUser();
     if(userError) throw userError;
@@ -529,32 +505,22 @@ async function carregarMeusRecords(){
       .select("id,level_name,level_id,percentage,proof_video,status,created_at")
       .eq("user_id",user.id)
       .order("created_at",{ascending:false});
-
     if(error) throw error;
 
     area.replaceChildren();
-
     if(!data.length){
       area.textContent="Você ainda não enviou records.";
       return;
     }
 
+    const nomes={pending:"Pendente",approved:"Aprovado",rejected:"Recusado"};
     data.forEach(record=>{
       const card=criarCard(record.level_name,
         "ID: "+record.level_id+" | Record: "+record.percentage+"%");
-
       const status=document.createElement("p");
       status.className="status";
-
-      const nomes={
-        pending:"Pendente",
-        approved:"Aprovado",
-        rejected:"Recusado"
-      };
-
       status.textContent="Status: "+(nomes[record.status]||record.status);
-      card.append(status,document.createElement("br"),
-        criarLink(record.proof_video,"Assistir vídeo"));
+      card.append(status,criarLink(record.proof_video,"Assistir vídeo"));
       area.append(card);
     });
   }catch(error){
@@ -567,15 +533,12 @@ async function carregarMeusRecords(){
 document.getElementById("esqueciForm").addEventListener("submit",async e=>{
   e.preventDefault();
   if(!exigirSupabase()) return;
-
   mensagem("mensagemEsqueci","Enviando...");
-
   try{
     const {error}=await db.auth.resetPasswordForEmail(
       document.getElementById("emailRecuperacao").value.trim(),
       {redirectTo:location.origin+location.pathname}
     );
-
     if(error) throw error;
     mensagem("mensagemEsqueci","Confira seu e-mail para redefinir a senha.");
   }catch(error){
@@ -590,7 +553,6 @@ document.getElementById("recuperarForm").addEventListener("submit",async e=>{
 
   const senha=document.getElementById("novaSenha").value;
   const confirmacao=document.getElementById("confirmarSenha").value;
-
   if(senha!==confirmacao){
     mensagem("mensagemRecuperacao","As senhas não são iguais!");
     return;
@@ -602,6 +564,8 @@ document.getElementById("recuperarForm").addEventListener("submit",async e=>{
 
     mensagem("mensagemRecuperacao","Senha alterada! Entre novamente.");
     await db.auth.signOut();
+    emRecuperacao=false;
+    history.replaceState(null,"",location.pathname);
     e.target.reset();
     show("login");
   }catch(error){
@@ -613,9 +577,7 @@ document.getElementById("recuperarForm").addEventListener("submit",async e=>{
 document.getElementById("formEnvio").addEventListener("submit",async e=>{
   e.preventDefault();
   if(!exigirSupabase()) return;
-
   mensagem("mensagemEnvio","Enviando level...");
-
   try{
     const {error}=await db.from("level_submissions").insert({
       level_name:document.getElementById("nome").value.trim(),
@@ -624,7 +586,6 @@ document.getElementById("formEnvio").addEventListener("submit",async e=>{
       verification_video:document.getElementById("video").value.trim(),
       status:"pending"
     });
-
     if(error) throw error;
 
     mensagem("mensagemEnvio","Level enviado com sucesso! Aguarde a análise.");
@@ -634,21 +595,18 @@ document.getElementById("formEnvio").addEventListener("submit",async e=>{
   }
 });
 
-// LEVELS PENDENTES
+// ADMIN: LEVELS PENDENTES
 async function carregarEnvios(){
   const area=document.getElementById("envios");
   area.textContent="Carregando...";
-
   try{
     const {data,error}=await db.from("level_submissions")
       .select("*")
       .eq("status","pending")
       .order("created_at",{ascending:true});
-
     if(error) throw error;
 
     area.replaceChildren();
-
     if(!data.length){
       area.textContent="Nenhum level pendente!";
       return;
@@ -657,19 +615,12 @@ async function carregarEnvios(){
     data.forEach(level=>{
       const card=criarCard(level.level_name,
         "ID: "+level.level_id+" | Criador: "+level.creator_name);
-
-      const aprovar=document.createElement("button");
-      aprovar.className="green";
-      aprovar.textContent="Aprovar";
-      aprovar.addEventListener("click",()=>alterarStatus(level.id,"approved"));
-
-      const recusar=document.createElement("button");
-      recusar.className="blue";
-      recusar.textContent="Recusar";
-      recusar.addEventListener("click",()=>alterarStatus(level.id,"rejected"));
-
-      card.append(criarLink(level.verification_video,"Assistir verificação"),
-        document.createElement("br"),aprovar,recusar);
+      card.append(
+        criarLink(level.verification_video,"Assistir verificação"),
+        document.createElement("br"),
+        criarBotao("Aprovar","green",()=>alterarStatus(level.id,"approved")),
+        criarBotao("Recusar","blue",()=>alterarStatus(level.id,"rejected"))
+      );
       area.append(card);
     });
   }catch(error){
@@ -683,7 +634,6 @@ async function alterarStatus(id,status){
     const {error}=await db.from("level_submissions")
       .update({status})
       .eq("id",id);
-
     if(error) throw error;
     await carregarEnvios();
   }catch(error){
@@ -691,12 +641,85 @@ async function alterarStatus(id,status){
   }
 }
 
-// RECORDS PENDENTES
+// ADMIN: RECORDS PENDENTES
 async function carregarRecordsPendentes(){
   const area=document.getElementById("recordsPendentes");
   area.textContent="Carregando...";
-
   try{
     const {data,error}=await db.from("player_records")
       .select("id,user_id,level_name,level_id,percentage,proof_video,created_at")
-      .eq("status",
+      .eq("status","pending")
+      .order("created_at",{ascending:true});
+    if(error) throw error;
+
+    area.replaceChildren();
+    if(!data.length){
+      area.textContent="Nenhum record pendente!";
+      return;
+    }
+
+    data.forEach(record=>{
+      const card=criarCard(record.level_name,
+        "ID: "+record.level_id+" | Record: "+record.percentage+"% | Jogador: "+record.user_id.slice(0,8));
+      card.append(
+        criarLink(record.proof_video,"Assistir comprovação"),
+        document.createElement("br"),
+        criarBotao("Aprovar","green",()=>alterarStatusRecord(record.id,"approved")),
+        criarBotao("Recusar","blue",()=>alterarStatusRecord(record.id,"rejected"))
+      );
+      area.append(card);
+    });
+  }catch(error){
+    area.textContent="Erro ao carregar records: "+error.message;
+    console.error(error);
+  }
+}
+
+async function alterarStatusRecord(id,status){
+  try{
+    const {error}=await db.from("player_records")
+      .update({status})
+      .eq("id",id);
+    if(error) throw error;
+    await carregarRecordsPendentes();
+  }catch(error){
+    alert("Erro ao atualizar record: "+error.message);
+  }
+}
+
+// RANKING PÚBLICO (levels aprovados, em ordem de aprovação por enquanto)
+async function carregarRanking(){
+  show("ranking");
+  const area=document.getElementById("levelsAprovados");
+  if(!db){
+    area.textContent="Sem conexão com o banco de dados. Atualize a página.";
+    return;
+  }
+  area.textContent="Carregando...";
+  try{
+    const {data,error}=await db.from("level_submissions")
+      .select("level_name,level_id,creator_name,verification_video,created_at")
+      .eq("status","approved")
+      .order("created_at",{ascending:true});
+    if(error) throw error;
+
+    area.replaceChildren();
+    if(!data.length){
+      area.textContent="Nenhum level aprovado ainda.";
+      return;
+    }
+
+    data.forEach((level,i)=>{
+      const card=criarCard("#"+(i+1)+" — "+level.level_name,
+        "ID: "+level.level_id+" | Criador: "+level.creator_name);
+      card.append(criarLink(level.verification_video,"Assistir verificação"));
+      area.append(card);
+    });
+  }catch(error){
+    area.textContent="Erro ao carregar ranking: "+error.message;
+    console.error(error);
+  }
+}
+</script>
+</body>
+</html>
