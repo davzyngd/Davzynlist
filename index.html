@@ -1,10 +1,10 @@
 
-<!DOCTYPE html> 
+<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Davzyn List</title>
+<title>DAVZYN LIST</title>
 
 <style>
 * {
@@ -13,113 +13,92 @@
 
 body {
     margin: 0;
-    background: #101522;
-    color: white;
     font-family: Arial, sans-serif;
-}
-
-header {
-    height: 65px;
-    background: #192235;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0 20px;
-    border-bottom: 1px solid #30394b;
-}
-
-.logo {
-    color: #ffcc00;
-    font-size: 21px;
-    font-weight: bold;
-}
-
-.settings {
-    color: #ffcc00;
-    font-size: 25px;
-    cursor: pointer;
-}
-
-main {
-    max-width: 850px;
-    margin: 75px auto;
-    padding: 20px;
+    background: #101827;
+    color: white;
     text-align: center;
 }
 
-h1 {
-    color: #ffcc00;
-    font-size: 42px;
-    margin-bottom: 12px;
+header {
+    background: #19263a;
+    padding: 20px;
+    border-bottom: 2px solid #f5d000;
 }
 
-.description {
-    color: #b9c0ce;
-    line-height: 1.6;
-    margin-bottom: 35px;
+header h1 {
+    color: #f5d000;
+    margin: 0;
+    font-size: 30px;
 }
 
-.buttons {
-    display: flex;
-    flex-direction: column;
-    gap: 13px;
-    max-width: 340px;
-    margin: auto;
+main {
+    padding: 30px 15px;
+}
+
+h2 {
+    color: #f5d000;
+}
+
+p {
+    color: #cbd5e1;
 }
 
 button {
     border: none;
-    padding: 15px;
-    border-radius: 6px;
-    font-size: 16px;
+    border-radius: 7px;
+    padding: 13px 20px;
+    margin: 7px;
+    font-size: 15px;
     font-weight: bold;
     cursor: pointer;
-    transition: 0.2s;
-}
-
-button:hover {
-    filter: brightness(1.15);
 }
 
 .yellow {
-    background: #ffcc00;
-    color: #171717;
-}
-
-.green {
-    background: #279b61;
-    color: white;
+    background: #f5d000;
+    color: #111827;
 }
 
 .blue {
-    background: #34465f;
+    background: #334966;
     color: white;
 }
 
-.profile {
-    margin-top: 35px;
-    color: #d5d9e1;
+.green {
+    background: #159447;
+    color: white;
 }
 
-.profile span {
-    color: #ffcc00;
-    font-weight: bold;
+#formulario {
+    display: none;
+    max-width: 430px;
+    margin: 30px auto;
+    padding: 20px;
+    background: #19263a;
+    border: 1px solid #52647d;
+    border-radius: 12px;
 }
 
-footer {
-    margin-top: 55px;
-    color: #778397;
-    font-size: 13px;
+input {
+    width: 100%;
+    padding: 13px;
+    margin: 9px 0;
+    border: 1px solid #52647d;
+    border-radius: 6px;
+    background: #101827;
+    color: white;
+    font-size: 15px;
 }
 
-@media (max-width: 500px) {
-    main {
-        margin-top: 45px;
-    }
+label {
+    display: block;
+    text-align: left;
+    margin-top: 12px;
+    color: #f5d000;
+}
 
-    h1 {
-        font-size: 34px;
-    }
+.aviso {
+    font-size: 12px;
+    color: #aebbd0;
 }
 </style>
 </head>
@@ -127,51 +106,81 @@ footer {
 <body>
 
 <header>
-    <div class="logo">DAVZYN LIST</div>
-    <div class="settings" onclick="alert('Configurações em breve!')">⚙</div>
+    <h1>DAVZYN LIST</h1>
 </header>
 
 <main>
-    <h1>Davzyn List</h1>
+    <h2>Bem-vindo à Davzyn List!</h2>
 
-    <p class="description">
-        Welcome to the Davzyn List!<br>
-        The official ranking of our Geometry Dash levels.
+    <p>
+        Um ranking dos levels mais difíceis enviados
+        pelos jogadores.
     </p>
 
-    <div class="buttons">
-        <button class="yellow" onclick="alert('A Demon List estará disponível em breve!')">
-            Entrar na Lista
-        </button>
-
-        <button class="green" onclick="alert('Stats Viewer em breve!')">
-            Stats Viewer
-        </button>
-
-        <button class="blue" onclick="alert('Envio de records em breve!')">
-            Enviar Record
-        </button>
-    </div>
-
-    <div class="profile">
-        Logged in as <span>Davzyn</span>
-        <br><br>
-        <button class="blue" onclick="alert('Sistema de contas em breve!')">
-            Sair
-        </button>
-    </div>
-
-    <br>
-
-    <button class="blue" onclick="alert('Envio de níveis em breve!')">
-        + Enviar Um Nível
+    <button class="yellow" onclick="abrirFormulario()">
+        Enviar um Nível
     </button>
 
-    <footer>
-        Davzyn List © 2026
-    </footer>
+    <button class="green" onclick="alert('Stats Viewer em desenvolvimento!')">
+        Stats Viewer
+    </button>
+
+    <button class="blue" onclick="alert('Ranking em desenvolvimento!')">
+        Entrar na Lista
+    </button>
+
+    <section id="formulario">
+        <h2>Enviar um Nível</h2>
+
+        <form id="formEnvio">
+            <label>Nome do Level</label>
+            <input type="text" id="nome" required
+                placeholder="Ex: Silent Clubstep">
+
+            <label>ID do Level</label>
+            <input type="text" id="id" required
+                placeholder="ID do Geometry Dash">
+
+            <label>Nome do Criador</label>
+            <input type="text" id="criador" required
+                placeholder="Seu nome">
+
+            <label>Link do vídeo de verificação</label>
+            <input type="url" id="video" required
+                placeholder="https://youtube.com/...">
+
+            <button class="yellow" type="submit">
+                Enviar Level
+            </button>
+
+            <button class="blue" type="button"
+                onclick="fecharFormulario()">
+                Voltar
+            </button>
+        </form>
+
+        <p class="aviso">
+            O envio ainda não está conectado a um banco de dados.
+        </p>
+    </section>
 </main>
 
+<script>
+function abrirFormulario() {
+    document.getElementById("formulario").style.display = "block";
+}
+
+function fecharFormulario() {
+    document.getElementById("formulario").style.display = "none";
+}
+
+document.getElementById("formEnvio").addEventListener("submit", function(event) {
+    event.preventDefault();
+
+    alert("O formulário está pronto! A próxima etapa é conectar o sistema de recebimento dos níveis.");
+
+});
+</script>
+
 </body>
-  </html>
-  
+</html>
