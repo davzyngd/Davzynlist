@@ -46,6 +46,10 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 details{margin-top:10px}
 summary{cursor:pointer;color:#f5d000;font-weight:bold}
 details ul{margin:8px 0 0;padding-left:20px;color:#cbd5e1}
+.jogador{position:relative;padding-right:78px}
+button.avatar{position:absolute;top:12px;right:12px;width:52px;height:52px;margin:0;padding:0;border-radius:50%;border:2px solid #f5d000;background:#334966;color:#f5d000;font-size:22px;overflow:hidden}
+button.avatar img,.avatarGrande img{width:100%;height:100%;object-fit:cover;display:block}
+.avatarGrande{width:110px;height:110px;border-radius:50%;border:3px solid #f5d000;background:#334966;color:#f5d000;font-size:44px;font-weight:bold;display:flex;align-items:center;justify-content:center;margin:10px auto;overflow:hidden}
 </style>
 </head>
 <body>
@@ -103,6 +107,10 @@ details ul{margin:8px 0 0;padding-left:20px;color:#cbd5e1}
 <form id="nicknameForm">
 <label>Alterar nickname</label>
 <input id="nicknameEditado" minlength="3" maxlength="20" required>
+<label>Foto do perfil</label>
+<div id="fotoPreview" class="avatarGrande"></div>
+<input id="fotoPerfil" type="file" accept="image/*">
+<button class="blue" type="button" id="removerFoto">Remover foto</button>
 <label>Estado (Brasil)</label>
 <select id="estadoPerfil"></select>
 <button class="yellow" type="submit">Salvar perfil</button>
@@ -206,6 +214,11 @@ details ul{margin:8px 0 0;padding-left:20px;color:#cbd5e1}
 <button class="blue" data-screen="inicio">Voltar</button>
 </section>
 
+<section id="perfilPublico" class="panel">
+<div id="perfilPublicoConteudo"></div>
+<button class="blue" data-screen="jogadores">Voltar</button>
+</section>
+
 <section id="ranking" class="panel">
 <h2>Ranking DAVZYN LIST</h2>
 <div id="levelsAprovados"></div>
@@ -224,6 +237,7 @@ const ADMIN_UID="d793a48a-b047-4390-9240-b0c43c301aff";
 
 let db=null;
 let usuarioAtual=null;
+let novoAvatar=null;
 let emRecuperacao=location.hash.includes("type=recovery");
 
 // NAVEGAÇÃO: funciona mesmo se o Supabase estiver indisponível.
@@ -486,7 +500,7 @@ async function abrirPerfil(){
     usuarioAtual=user;
 
     const {data,error}=await db.from("player_profiles")
-      .select("nickname,state")
+      .select("nickname,state,avatar")
       .eq("user_id",user.id)
       .single();
     if(error) throw error;
@@ -494,6 +508,9 @@ async function abrirPerfil(){
     document.getElementById("nicknameAtual").textContent=data.nickname;
     document.getElementById("nicknameEditado").value=data.nickname;
     document.getElementById("estadoPerfil").value=data.state||"";
+    novoAvatar=null;
+    document.getElementById("fotoPerfil").value="";
+    mostrarFoto(data.avatar,data.nickname);
     mensagem("mensagemPerfil","");
 
     show("player");
@@ -517,12 +534,15 @@ document.getElementById("nicknameForm").addEventListener("submit",async e=>{
 
     const nickname=document.getElementById("nicknameEditado").value.trim();
     const state=document.getElementById("estadoPerfil").value||null;
+    const dados={nickname,state};
+    if(novoAvatar!==null) dados.avatar=novoAvatar||null;
     const {error}=await db.from("player_profiles")
-      .update({nickname,state})
+      .update(dados)
       .eq("user_id",user.id);
     if(error) throw error;
 
     document.getElementById("nicknameAtual").textContent=nickname;
+    novoAvatar=null;
     mensagem("mensagemPerfil","Perfil atualizado!");
   }catch(error){
     mensagem("mensagemPerfil","Erro ao salvar: "+error.message);
@@ -955,6 +975,87 @@ async function carregarRanking(){
   }
 }
 
+// FOTO E PERFIL PÚBLICO
+function avatarValido(src){
+  return typeof src==="string" && src.length<60000 &&
+    /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(src);
+}
+
+function criarFoto(src,nome){
+  if(avatarValido(src)){
+    const img=document.createElement("img");
+    img.src=src;
+    img.alt="";
+    return img;
+  }
+  return document.createTextNode((nome||"?").charAt(0).toUpperCase());
+}
+
+function criarAvatar(perfil){
+  const b=document.createElement("button");
+  b.type="button";
+  b.className="avatar";
+  b.title="Ver perfil de "+perfil.nome;
+  b.append(criarFoto(perfil.avatar,perfil.nome));
+  b.addEventListener("click",()=>abrirPerfilPublico(perfil));
+  return b;
+}
+
+function mostrarFoto(src,nome){
+  const box=document.getElementById("fotoPreview");
+  box.replaceChildren(criarFoto(src,nome));
+}
+
+function abrirPerfilPublico(p){
+  const area=document.getElementById("perfilPublicoConteudo");
+  const foto=document.createElement("div");
+  foto.className="avatarGrande";
+  foto.append(criarFoto(p.avatar,p.nome));
+  const titulo=document.createElement("h2");
+  titulo.textContent=p.nome+(p.uf?" ("+p.uf+")":"");
+  const info=document.createElement("p");
+  info.textContent="Pontos: "+p.pontos+" | Levels verificados: "+p.itens.length;
+  const hard=document.createElement("p");
+  hard.className="status";
+  hard.textContent="Hardest: "+p.hardest;
+  const lista=criarDetalhes("Levels verificados ("+p.itens.length+")",p.itens,"");
+  lista.open=true;
+  area.replaceChildren(foto,titulo,info,hard,lista);
+  show("perfilPublico");
+}
+
+document.getElementById("fotoPerfil").addEventListener("change",e=>{
+  const arquivo=e.target.files[0];
+  if(!arquivo) return;
+  if(!arquivo.type.startsWith("image/")){
+    mensagem("mensagemPerfil","Escolha um arquivo de imagem.");
+    return;
+  }
+  const leitor=new FileReader();
+  leitor.onload=()=>{
+    const img=new Image();
+    img.onload=()=>{
+      const t=128,lado=Math.min(img.width,img.height);
+      const c=document.createElement("canvas");
+      c.width=t;
+      c.height=t;
+      c.getContext("2d").drawImage(img,(img.width-lado)/2,(img.height-lado)/2,lado,lado,0,0,t,t);
+      novoAvatar=c.toDataURL("image/jpeg",0.8);
+      mostrarFoto(novoAvatar,"");
+      mensagem("mensagemPerfil","Foto pronta. Toque em Salvar perfil.");
+    };
+    img.onerror=()=>mensagem("mensagemPerfil","Não foi possível ler essa imagem.");
+    img.src=leitor.result;
+  };
+  leitor.readAsDataURL(arquivo);
+});
+
+document.getElementById("removerFoto").addEventListener("click",()=>{
+  novoAvatar="";
+  mostrarFoto("",document.getElementById("nicknameAtual").textContent);
+  mensagem("mensagemPerfil","Foto removida. Toque em Salvar perfil.");
+});
+
 // ESTADOS DO BRASIL
 const ESTADOS={AC:"Acre",AL:"Alagoas",AP:"Amapá",AM:"Amazonas",BA:"Bahia",CE:"Ceará",DF:"Distrito Federal",ES:"Espírito Santo",GO:"Goiás",MA:"Maranhão",MT:"Mato Grosso",MS:"Mato Grosso do Sul",MG:"Minas Gerais",PA:"Pará",PB:"Paraíba",PR:"Paraná",PE:"Pernambuco",PI:"Piauí",RJ:"Rio de Janeiro",RN:"Rio Grande do Norte",RS:"Rio Grande do Sul",RO:"Rondônia",RR:"Roraima",SC:"Santa Catarina",SP:"São Paulo",SE:"Sergipe",TO:"Tocantins"};
 (function(){
@@ -1021,7 +1122,7 @@ async function carregarJogadores(){
 
     const ids=[...jogadores.keys()];
     const {data:perfis,error:e3}=await db.from("player_profiles")
-      .select("user_id,nickname,state")
+      .select("user_id,nickname,state,avatar")
       .in("user_id",ids);
     if(e3) throw e3;
     const nomes=new Map(perfis.map(p=>[p.user_id,p]));
@@ -1031,13 +1132,16 @@ async function carregarJogadores(){
       .forEach((j,i)=>{
         const nome=(j.perfil&&j.perfil.nickname)||"Jogador";
         const uf=(j.perfil&&j.perfil.state)?" ("+j.perfil.state+")":"";
+        const lista=[...j.levels].map(k=>infoLevel.get(k)).sort((a,b)=>a.pos-b.pos);
+        const itens=lista.map(l=>"#"+l.pos+" — "+l.nome+" (+"+l.pts+" pts)");
+        const hardest=lista.length?"#"+lista[0].pos+" — "+lista[0].nome:"—";
+        const perfil={nome,uf:(j.perfil&&j.perfil.state)||"",
+          avatar:j.perfil&&j.perfil.avatar,pontos:j.pontos,hardest,itens};
         const card=criarCard("#"+(i+1)+" — "+nome+uf,
-          "Pontos: "+j.pontos+" | Levels completados: "+j.levels.size);
-        const itens=[...j.levels]
-          .map(k=>infoLevel.get(k))
-          .sort((a,b)=>a.pos-b.pos)
-          .map(l=>"#"+l.pos+" — "+l.nome+" (+"+l.pts+" pts)");
-        card.append(criarDetalhes("Ver levels completados ("+itens.length+")",itens,""));
+          "Pontos: "+j.pontos+" | Levels verificados: "+lista.length+" | Hardest: "+hardest);
+        card.classList.add("jogador");
+        card.append(criarAvatar(perfil),
+          criarDetalhes("Ver levels verificados ("+itens.length+")",itens,""));
         area.append(card);
       });
   }catch(error){
