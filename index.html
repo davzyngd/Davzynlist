@@ -11,25 +11,27 @@ body{margin:0;background:#101827;color:white;font-family:Arial,sans-serif;text-a
 header{background:#19263a;padding:22px;border-bottom:2px solid #f5d000}
 header h1{margin:0;color:#f5d000}
 main{padding:25px 15px}
-h2{color:#f5d000}
+h2,h3{color:#f5d000}
 p{color:#cbd5e1}
 button{border:0;border-radius:7px;padding:12px 18px;margin:6px;font-weight:bold;cursor:pointer}
 .yellow{background:#f5d000;color:#111}
 .blue{background:#334966;color:white}
 .green{background:#159447;color:white}
-.panel{display:none;max-width:500px;margin:25px auto;padding:20px;background:#19263a;border:1px solid #52647d;border-radius:12px}
+.panel{display:none;max-width:550px;margin:25px auto;padding:20px;background:#19263a;border:1px solid #52647d;border-radius:12px}
 input{display:block;width:100%;padding:13px;margin:10px 0;border:1px solid #52647d;border-radius:6px;background:#101827;color:white}
 label{display:block;text-align:left;color:#f5d000;margin-top:12px}
-.level{background:#19263a;padding:15px;margin:12px auto;border-radius:9px;max-width:550px;text-align:left;overflow-wrap:anywhere}
+.level{background:#19263a;padding:15px;margin:12px auto;border-radius:9px;max-width:550px;text-align:left;overflow-wrap:anywhere;border:1px solid #334966}
 .level a{color:#f5d000}
 .small{font-size:12px;color:#aebbd0}
+.status{font-weight:bold;color:#f5d000}
+hr{border:0;border-top:1px solid #52647d;margin:22px 0}
 </style>
 </head>
 <body>
 <header><h1>DAVZYN LIST</h1></header>
 
 <main>
-<h2>Bem-vindo à Davzyn List!</h2>
+<h2>Bem-vindo à DAVZYN LIST!</h2>
 <p>Um ranking dos levels mais difíceis enviados pelos jogadores.</p>
 
 <button class="yellow" onclick="show('formulario')">Enviar um Nível</button>
@@ -69,15 +71,36 @@ label{display:block;text-align:left;color:#f5d000;margin-top:12px}
 
 <section id="player" class="panel">
 <h2>Meu Perfil</h2>
-<p>Bem-vindo à DAVZYN LIST!</p>
 <p>Nickname: <strong id="nicknameAtual"></strong></p>
+
 <form id="nicknameForm">
 <label>Alterar nickname</label>
 <input id="nicknameEditado" minlength="3" maxlength="20" required>
 <button class="yellow" type="submit">Salvar nickname</button>
 </form>
 <p id="mensagemPerfil" class="small"></p>
-<p>Seu progresso e seus pontos serão adicionados em uma próxima etapa.</p>
+
+<hr>
+<h2>Enviar Record</h2>
+<p>Envie um record com vídeo de comprovação.</p>
+
+<form id="recordForm">
+<label>Nome do Level</label>
+<input id="recordNome" maxlength="100" required>
+<label>ID do Level</label>
+<input id="recordId" maxlength="30" required>
+<label>Porcentagem alcançada</label>
+<input id="recordPorcentagem" type="number" min="1" max="100" value="100" required>
+<label>Link do vídeo</label>
+<input id="recordVideo" type="url" required>
+<button class="yellow" type="submit">Enviar Record</button>
+</form>
+<p id="mensagemRecord" class="small"></p>
+
+<hr>
+<h2>Meus Records</h2>
+<div id="meusRecords">Carregando...</div>
+
 <button class="blue" onclick="sair()">Sair da conta</button>
 </section>
 
@@ -136,8 +159,11 @@ label{display:block;text-align:left;color:#f5d000;margin-top:12px}
 
 <section id="admin" class="panel">
 <h2>Admin Panel</h2>
-<p>Envios aguardando análise</p>
+<h3>Levels aguardando análise</h3>
 <div id="envios"></div>
+<hr>
+<h3>Records aguardando análise</h3>
+<div id="recordsPendentes"></div>
 <button class="blue" onclick="sair()">Sair</button>
 </section>
 
@@ -175,18 +201,38 @@ function show(id){
 
 function isAdmin(user){
   return !!user &&
-    ADMIN_UID !== "COLE_SEU_ADMIN_UID_AQUI" &&
     user.id.toLowerCase() === ADMIN_UID.toLowerCase();
 }
 
-// Recuperação de senha
+function criarCard(titulo,detalhes){
+  const card=document.createElement('div');
+  card.className='level';
+
+  const h=document.createElement('h3');
+  h.textContent=titulo;
+
+  const p=document.createElement('p');
+  p.textContent=detalhes;
+
+  card.append(h,p);
+  return card;
+}
+
+function criarLink(url,texto){
+  const a=document.createElement('a');
+  a.href=url;
+  a.target='_blank';
+  a.rel='noopener noreferrer';
+  a.textContent=texto;
+  return a;
+}
+
 db.auth.onAuthStateChange((event,session)=>{
   if(event==='PASSWORD_RECOVERY'){
     show('recuperar');
   }
 });
 
-// Verificar sessão salva
 async function verificarSessao(){
   const {data:{session}}=await db.auth.getSession();
   if(!session) return;
@@ -194,16 +240,16 @@ async function verificarSessao(){
   if(isAdmin(session.user)){
     show('admin');
     await carregarEnvios();
+    await carregarRecordsPendentes();
   }else{
     await abrirPerfil();
   }
 }
 verificarSessao();
 
-// Criar conta de jogador
+// CADASTRO
 document.getElementById('cadastroForm').addEventListener('submit',async e=>{
   e.preventDefault();
-
   const msg=document.getElementById('mensagemCadastro');
   msg.textContent='Criando conta...';
 
@@ -231,11 +277,11 @@ document.getElementById('cadastroForm').addEventListener('submit',async e=>{
     msg.textContent='Conta criada com sucesso!';
     await abrirPerfil();
   }else{
-    msg.textContent='Conta criada! Confira seu e-mail para confirmar o cadastro antes de entrar.';
+    msg.textContent='Conta criada! Confirme seu e-mail antes de entrar.';
   }
 });
 
-// Login de jogador
+// LOGIN DO JOGADOR
 document.getElementById('loginForm').addEventListener('submit',async e=>{
   e.preventDefault();
 
@@ -261,7 +307,7 @@ document.getElementById('loginForm').addEventListener('submit',async e=>{
   await abrirPerfil();
 });
 
-// Login administrativo
+// LOGIN ADMIN
 document.getElementById('adminForm').addEventListener('submit',async e=>{
   e.preventDefault();
 
@@ -286,9 +332,10 @@ document.getElementById('adminForm').addEventListener('submit',async e=>{
 
   show('admin');
   await carregarEnvios();
+  await carregarRecordsPendentes();
 });
 
-// Abrir perfil do jogador
+// ABRIR PERFIL
 async function abrirPerfil(){
   const {data:{user},error:userError}=await db.auth.getUser();
 
@@ -304,7 +351,7 @@ async function abrirPerfil(){
 
   if(error){
     document.getElementById('mensagemPlayerLogin').textContent=
-      'Não foi possível carregar o perfil. '+error.message;
+      'Erro ao carregar perfil: '+error.message;
     console.error(error);
     return;
   }
@@ -312,10 +359,12 @@ async function abrirPerfil(){
   document.getElementById('nicknameAtual').textContent=data.nickname;
   document.getElementById('nicknameEditado').value=data.nickname;
   document.getElementById('mensagemPerfil').textContent='';
+
   show('player');
+  await carregarMeusRecords();
 }
 
-// Alterar nickname
+// ALTERAR NICKNAME
 document.getElementById('nicknameForm').addEventListener('submit',async e=>{
   e.preventDefault();
 
@@ -344,7 +393,101 @@ document.getElementById('nicknameForm').addEventListener('submit',async e=>{
   msg.textContent='Nickname atualizado!';
 });
 
-// Recuperar senha
+// ENVIAR RECORD
+document.getElementById('recordForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+
+  const msg=document.getElementById('mensagemRecord');
+  msg.textContent='Enviando record...';
+
+  const {data:{user},error:userError}=await db.auth.getUser();
+
+  if(userError || !user){
+    msg.textContent='Entre na sua conta para enviar um record.';
+    return;
+  }
+
+  const percentage=Number(document.getElementById('recordPorcentagem').value);
+
+  if(!Number.isInteger(percentage) || percentage<1 || percentage>100){
+    msg.textContent='A porcentagem deve estar entre 1 e 100.';
+    return;
+  }
+
+  const {error}=await db.from('player_records').insert({
+    user_id:user.id,
+    level_name:document.getElementById('recordNome').value.trim(),
+    level_id:document.getElementById('recordId').value.trim(),
+    percentage:percentage,
+    proof_video:document.getElementById('recordVideo').value.trim(),
+    status:'pending'
+  });
+
+  if(error){
+    msg.textContent='Erro ao enviar record: '+error.message;
+    console.error(error);
+    return;
+  }
+
+  msg.textContent='Record enviado! Aguarde a análise do administrador.';
+  e.target.reset();
+  document.getElementById('recordPorcentagem').value=100;
+
+  await carregarMeusRecords();
+});
+
+// CARREGAR MEUS RECORDS
+async function carregarMeusRecords(){
+  const area=document.getElementById('meusRecords');
+  area.textContent='Carregando records...';
+
+  const {data:{user}}=await db.auth.getUser();
+
+  if(!user){
+    area.textContent='Entre na sua conta.';
+    return;
+  }
+
+  const {data,error}=await db.from('player_records')
+    .select('id,level_name,level_id,percentage,proof_video,status,created_at')
+    .eq('user_id',user.id)
+    .order('created_at',{ascending:false});
+
+  if(error){
+    area.textContent='Erro ao carregar records: '+error.message;
+    console.error(error);
+    return;
+  }
+
+  area.replaceChildren();
+
+  if(!data.length){
+    area.textContent='Você ainda não enviou records.';
+    return;
+  }
+
+  data.forEach(record=>{
+    const card=criarCard(
+      record.level_name,
+      'ID: '+record.level_id+' | Record: '+record.percentage+'%'
+    );
+
+    const status=document.createElement('p');
+    status.className='status';
+    const nomes={
+      pending:'Pendente',
+      approved:'Aprovado',
+      rejected:'Recusado'
+    };
+    status.textContent='Status: '+(nomes[record.status]||record.status);
+
+    const video=criarLink(record.proof_video,'Assistir vídeo');
+    card.append(status,document.createElement('br'),video);
+    area.append(card);
+  });
+});
+
+// RECUPERAR SENHA
 document.getElementById('esqueciForm').addEventListener('submit',async e=>{
   e.preventDefault();
 
@@ -363,7 +506,7 @@ document.getElementById('esqueciForm').addEventListener('submit',async e=>{
     : 'Confira seu e-mail para redefinir a senha.';
 });
 
-// Salvar nova senha
+// SALVAR NOVA SENHA
 document.getElementById('recuperarForm').addEventListener('submit',async e=>{
   e.preventDefault();
 
@@ -388,7 +531,7 @@ document.getElementById('recuperarForm').addEventListener('submit',async e=>{
   e.target.reset();
 });
 
-// Enviar level
+// ENVIAR LEVEL
 document.getElementById('formEnvio').addEventListener('submit',async e=>{
   e.preventDefault();
 
@@ -411,7 +554,7 @@ document.getElementById('formEnvio').addEventListener('submit',async e=>{
   }
 });
 
-// Carregar envios pendentes
+// CARREGAR LEVELS PENDENTES
 async function carregarEnvios(){
   const area=document.getElementById('envios');
   area.textContent='Carregando...';
@@ -422,7 +565,7 @@ async function carregarEnvios(){
     .order('created_at',{ascending:true});
 
   if(error){
-    area.textContent='Erro ao carregar envios.';
+    area.textContent='Erro ao carregar envios: '+error.message;
     console.error(error);
     return;
   }
@@ -435,20 +578,12 @@ async function carregarEnvios(){
   }
 
   data.forEach(level=>{
-    const card=document.createElement('div');
-    card.className='level';
+    const card=criarCard(
+      level.level_name,
+      'ID: '+level.level_id+' | Criador: '+level.creator_name
+    );
 
-    const title=document.createElement('h3');
-    title.textContent=level.level_name;
-
-    const details=document.createElement('p');
-    details.textContent='ID: '+level.level_id+' | Criador: '+level.creator_name;
-
-    const video=document.createElement('a');
-    video.href=level.verification_video;
-    video.target='_blank';
-    video.rel='noopener noreferrer';
-    video.textContent='Assistir verificação';
+    const video=criarLink(level.verification_video,'Assistir verificação');
 
     const approve=document.createElement('button');
     approve.className='green';
@@ -460,17 +595,18 @@ async function carregarEnvios(){
     reject.textContent='Recusar';
     reject.onclick=()=>alterarStatus(level.id,'rejected');
 
-    card.append(title,details,video,document.createElement('br'),approve,reject);
+    card.append(video,document.createElement('br'),approve,reject);
     area.append(card);
   });
 }
 
 async function alterarStatus(id,status){
   const {error}=await db.from('level_submissions')
-    .update({status}).eq('id',id);
+    .update({status})
+    .eq('id',id);
 
   if(error){
-    alert('Erro ao atualizar o level.');
+    alert('Erro ao atualizar level: '+error.message);
     console.error(error);
     return;
   }
@@ -478,7 +614,67 @@ async function alterarStatus(id,status){
   await carregarEnvios();
 }
 
-// Ranking público
+// CARREGAR RECORDS PENDENTES
+async function carregarRecordsPendentes(){
+  const area=document.getElementById('recordsPendentes');
+  area.textContent='Carregando...';
+
+  const {data,error}=await db.from('player_records')
+    .select('id,user_id,level_name,level_id,percentage,proof_video,created_at')
+    .eq('status','pending')
+    .order('created_at',{ascending:true});
+
+  if(error){
+    area.textContent='Erro ao carregar records: '+error.message;
+    console.error(error);
+    return;
+  }
+
+  area.replaceChildren();
+
+  if(!data.length){
+    area.textContent='Nenhum record pendente!';
+    return;
+  }
+
+  data.forEach(record=>{
+    const card=criarCard(
+      record.level_name,
+      'ID: '+record.level_id+' | Record: '+record.percentage+'% | Jogador: '+record.user_id
+    );
+
+    const video=criarLink(record.proof_video,'Assistir vídeo');
+
+    const approve=document.createElement('button');
+    approve.className='green';
+    approve.textContent='Aprovar';
+    approve.onclick=()=>alterarStatusRecord(record.id,'approved');
+
+    const reject=document.createElement('button');
+    reject.className='blue';
+    reject.textContent='Recusar';
+    reject.onclick=()=>alterarStatusRecord(record.id,'rejected');
+
+    card.append(video,document.createElement('br'),approve,reject);
+    area.append(card);
+  });
+}
+
+async function alterarStatusRecord(id,status){
+  const {error}=await db.from('player_records')
+    .update({status})
+    .eq('id',id);
+
+  if(error){
+    alert('Erro ao atualizar record: '+error.message);
+    console.error(error);
+    return;
+  }
+
+  await carregarRecordsPendentes();
+}
+
+// RANKING PÚBLICO
 async function carregarRanking(){
   show('ranking');
 
@@ -491,7 +687,7 @@ async function carregarRanking(){
     .order('created_at',{ascending:true});
 
   if(error){
-    area.textContent='Erro ao carregar ranking.';
+    area.textContent='Erro ao carregar ranking: '+error.message;
     return;
   }
 
@@ -503,24 +699,20 @@ async function carregarRanking(){
   }
 
   data.forEach((level,index)=>{
-    const card=document.createElement('div');
-    card.className='level';
-
-    const title=document.createElement('h3');
-    title.textContent='#'+(index+1)+' — '+level.level_name;
-
-    const details=document.createElement('p');
-    details.textContent='ID: '+level.level_id+' | Criador: '+level.creator_name;
-
-    card.append(title,details);
+    const card=criarCard(
+      '#'+(index+1)+' — '+level.level_name,
+      'ID: '+level.level_id+' | Criador: '+level.creator_name
+    );
     area.append(card);
   });
 }
 
+// SAIR
 async function sair(){
   await db.auth.signOut();
   show('');
 }
 </script>
 </body>
-</html>
+  </html>
+  
