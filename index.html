@@ -107,8 +107,9 @@ button.itemLevel.ativa{background:#f5d000;color:#111;border-color:#f5d000;font-w
 <form id="cadastroForm">
 <label>Nickname</label>
 <input id="novoNickname" minlength="3" maxlength="20" required>
-<label>E-mail</label>
-<input id="novoEmail" type="email" required>
+<label>E-mail (opcional)</label>
+<input id="novoEmail" type="email">
+<p class="small">Sem e-mail você entra usando o nickname, mas não consegue recuperar a senha se esquecer.</p>
 <label>Senha (mínimo 8 caracteres)</label>
 <input id="novaSenhaCadastro" type="password" minlength="8" required>
 <button class="yellow" type="submit">Criar minha conta</button>
@@ -120,8 +121,8 @@ button.itemLevel.ativa{background:#f5d000;color:#111;border-color:#f5d000;font-w
 <section id="login" class="panel">
 <h2>Entrar na Conta</h2>
 <form id="loginForm">
-<label>E-mail</label>
-<input id="emailPlayer" type="email" required>
+<label>Nickname ou e-mail</label>
+<input id="emailPlayer" autocomplete="username" required>
 <label>Senha</label>
 <input id="senhaPlayer" type="password" required>
 <button class="yellow" type="submit">Entrar</button>
@@ -197,6 +198,7 @@ button.itemLevel.ativa{background:#f5d000;color:#111;border-color:#f5d000;font-w
 <h2>Recuperar senha</h2>
 <form id="esqueciForm">
 <label>Seu e-mail</label>
+<p class="small">Contas criadas sem e-mail não têm recuperação de senha. Nesse caso, fale com a administração.</p>
 <input id="emailRecuperacao" type="email" required>
 <button class="yellow" type="submit">Enviar link</button>
 </form>
@@ -485,6 +487,18 @@ async function sair(){
   show("inicio");
 }
 
+// E-MAIL OPCIONAL: sem e-mail, a conta usa um endereço interno gerado a partir do nickname
+const DOMINIO_SEM_EMAIL="sem-email.davzynlist.com";
+function emailDoNickname(nick){
+  const limpo=String(nick).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+  let base=limpo.replace(/[^a-z0-9]+/g,"_").replace(/^_+|_+$/g,"");
+  if(!base){
+    base="u"+Array.from(new TextEncoder().encode(String(nick).trim().toLowerCase()))
+      .map(b=>b.toString(16).padStart(2,"0")).join("").slice(0,60);
+  }
+  return base+"@"+DOMINIO_SEM_EMAIL;
+}
+
 // CADASTRO
 document.getElementById("cadastroForm").addEventListener("submit",async e=>{
   e.preventDefault();
@@ -492,7 +506,9 @@ document.getElementById("cadastroForm").addEventListener("submit",async e=>{
   mensagem("mensagemCadastro","Criando conta...");
   try{
     const nickname=document.getElementById("novoNickname").value.trim();
-    const email=document.getElementById("novoEmail").value.trim();
+    const emailInformado=document.getElementById("novoEmail").value.trim();
+    const semEmail=!emailInformado;
+    const email=semEmail?emailDoNickname(nickname):emailInformado;
     const password=document.getElementById("novaSenhaCadastro").value;
 
     const {data,error}=await db.auth.signUp({
@@ -508,11 +524,16 @@ document.getElementById("cadastroForm").addEventListener("submit",async e=>{
       usuarioAtual=data.user;
       mensagem("mensagemCadastro","Conta criada com sucesso!");
       await abrirPerfil();
+    }else if(semEmail){
+      mensagem("mensagemCadastro","Não foi possível criar a conta sem e-mail agora. Informe um e-mail real ou fale com a administração.");
     }else{
       mensagem("mensagemCadastro","Conta criada! Confirme seu e-mail antes de entrar.");
     }
   }catch(error){
-    mensagem("mensagemCadastro","Erro: "+error.message);
+    const jaExiste=/already|registered|exists/i.test(error.message||"");
+    mensagem("mensagemCadastro",(!document.getElementById("novoEmail").value.trim()&&jaExiste)
+      ?"Esse nickname já está em uso. Escolha outro."
+      :"Erro: "+error.message);
   }
 });
 
@@ -522,8 +543,9 @@ document.getElementById("loginForm").addEventListener("submit",async e=>{
   if(!exigirSupabase()) return;
   mensagem("mensagemPlayerLogin","Entrando...");
   try{
+    const entrada=document.getElementById("emailPlayer").value.trim();
     const {data,error}=await db.auth.signInWithPassword({
-      email:document.getElementById("emailPlayer").value.trim(),
+      email:entrada.includes("@")?entrada:emailDoNickname(entrada),
       password:document.getElementById("senhaPlayer").value
     });
     if(error) throw error;
