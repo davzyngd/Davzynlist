@@ -80,6 +80,7 @@ button.victor.ativa{background:#f5d000;color:#111;border-color:#f5d000;font-weig
 .levelsVideo{margin-top:8px}
 button.itemLevel{display:block;width:100%;margin:6px 0 0;padding:9px 12px;text-align:left;background:#223552;border:1px solid #52647d;color:#fff;font-weight:normal;font-size:13px;border-radius:8px}
 button.itemLevel.ativa{background:#f5d000;color:#111;border-color:#f5d000;font-weight:bold}
+.aviso{max-width:550px;margin:12px auto;padding:12px;border-radius:10px;background:#223552;border:2px solid #f5d000;cursor:pointer;text-align:center}
 </style>
 </head>
 <body>
@@ -90,6 +91,7 @@ button.itemLevel.ativa{background:#f5d000;color:#111;border-color:#f5d000;font-w
 <h2>Bem-vindo à DAVZYN LIST!</h2>
 <p>Um ranking dos levels mais difíceis enviados pelos jogadores.</p>
 
+<div id="avisoLink" class="aviso" style="display:none"></div>
 <div id="inicio">
 <button type="button" id="cartaoPerfil" class="cartaoPerfil" data-action="meuperfil" style="display:none"></button>
 <button class="yellow" data-screen="formulario">Enviar um Nível</button>
@@ -127,6 +129,7 @@ button.itemLevel.ativa{background:#f5d000;color:#111;border-color:#f5d000;font-w
 <input id="senhaPlayer" type="password" required>
 <button class="yellow" type="submit">Entrar</button>
 </form>
+<button type="button" id="btnReenviar" class="yellow" style="display:none">Reenviar e-mail de confirmação</button>
 <button class="blue" data-screen="esqueci">Esqueci minha senha</button>
 <button class="blue" data-screen="inicio">Voltar</button>
 <p id="mensagemPlayerLogin" class="small"></p>
@@ -312,6 +315,7 @@ let usuarioAtual=null;
 let novoAvatar=null;
 let userSino=null;
 let perfilAtual=null;
+const paramsLink=new URLSearchParams(location.hash.replace(/^#/,""));
 let emRecuperacao=location.hash.includes("type=recovery");
 
 // NAVEGAÇÃO: funciona mesmo se o Supabase estiver indisponível.
@@ -542,8 +546,10 @@ document.getElementById("loginForm").addEventListener("submit",async e=>{
   e.preventDefault();
   if(!exigirSupabase()) return;
   mensagem("mensagemPlayerLogin","Entrando...");
+  document.getElementById("btnReenviar").style.display="none";
   try{
     const entrada=document.getElementById("emailPlayer").value.trim();
+    emailPendente=entrada.includes("@")?entrada:"";
     const {data,error}=await db.auth.signInWithPassword({
       email:entrada.includes("@")?entrada:emailDoNickname(entrada),
       password:document.getElementById("senhaPlayer").value
@@ -559,7 +565,54 @@ document.getElementById("loginForm").addEventListener("submit",async e=>{
     usuarioAtual=data.user;
     await abrirPerfil();
   }catch(error){
-    mensagem("mensagemPlayerLogin","Erro ao entrar: "+error.message);
+    if(/not confirmed/i.test(error.message||"")){
+      mensagem("mensagemPlayerLogin","Seu e-mail ainda não foi confirmado. Abra o link que enviamos ou peça um novo abaixo.");
+      if(emailPendente) document.getElementById("btnReenviar").style.display="block";
+    }else{
+      mensagem("mensagemPlayerLogin","Erro ao entrar: "+error.message);
+    }
+  }
+});
+
+// CONFIRMAÇÃO DE E-MAIL: aviso ao voltar do link e reenvio
+let emailPendente="";
+
+function mostrarResultadoLink(){
+  const aviso=document.getElementById("avisoLink");
+  const tipo=paramsLink.get("type");
+  const erro=paramsLink.get("error_code")||paramsLink.get("error");
+  let texto="";
+  if(erro){
+    const descricao=paramsLink.get("error_description")||"";
+    texto=/expired/i.test(erro+" "+descricao)
+      ?"⚠️ O link de confirmação expirou ou já foi usado. Se você já clicou nele antes, seu e-mail pode estar confirmado: tente entrar na conta. Se não conseguir, peça um novo link na tela de login."
+      :"⚠️ Não foi possível confirmar o e-mail: "+(descricao||erro);
+    history.replaceState(null,"",location.pathname+location.search);
+  }else if(tipo==="signup"||tipo==="email_change"){
+    texto="✅ E-mail confirmado! Sua conta está ativa.";
+  }
+  if(!texto) return;
+  aviso.textContent=texto;
+  aviso.style.display="block";
+}
+document.getElementById("avisoLink").addEventListener("click",e=>{
+  e.currentTarget.style.display="none";
+});
+mostrarResultadoLink();
+
+document.getElementById("btnReenviar").addEventListener("click",async()=>{
+  if(!exigirSupabase()||!emailPendente) return;
+  mensagem("mensagemPlayerLogin","Reenviando...");
+  try{
+    const {error}=await db.auth.resend({
+      type:"signup",
+      email:emailPendente,
+      options:{emailRedirectTo:location.origin+location.pathname}
+    });
+    if(error) throw error;
+    mensagem("mensagemPlayerLogin","Novo e-mail enviado! Confira também a caixa de spam.");
+  }catch(error){
+    mensagem("mensagemPlayerLogin","Erro: "+error.message);
   }
 });
 
